@@ -2,7 +2,11 @@ package net.doudegua.controller;
 
 import jakarta.annotation.Resource;
 import net.doudegua.entity.RestBean;
+import net.doudegua.entity.vo.response.CustomerProfileVo;
+import net.doudegua.entity.vo.response.OrderBriefVo;
+import net.doudegua.entity.vo.response.TicketBriefVo;
 import net.doudegua.service.AgentInternalQueryService;
+import net.doudegua.service.CustomerQueryService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,6 +32,9 @@ public class AgentInternalController {
     @Resource
     AgentInternalQueryService queryService;
 
+    @Resource
+    CustomerQueryService customerQueryService;
+
     @GetMapping("/users")
     public RestBean<List<Map<String, Object>>> users(@RequestParam("keyword") String keyword,
                                                      @RequestParam(value = "limit", defaultValue = "10") int limit) {
@@ -38,6 +45,28 @@ public class AgentInternalController {
     public RestBean<List<Map<String, Object>>> tasks(@RequestParam(value = "status", required = false) String status,
                                                      @RequestParam(value = "limit", defaultValue = "10") int limit) {
         return RestBean.success(queryService.findTasks(status, limit));
+    }
+
+    /** 客户画像（两级缓存） */
+    @GetMapping("/customer/{id}")
+    public RestBean<CustomerProfileVo> customer(@PathVariable("id") long id) {
+        CustomerProfileVo profile = customerQueryService.getCustomerProfile(id);
+        if (profile == null) {
+            return RestBean.failure(404, "客户不存在");
+        }
+        return RestBean.success(profile);
+    }
+
+    /** 最近订单：固定 5 条，缓存 key 不带分页参数，失效时能精确删除 */
+    @GetMapping("/customer/{id}/orders")
+    public RestBean<List<OrderBriefVo>> customerOrders(@PathVariable("id") long id) {
+        return RestBean.success(customerQueryService.getRecentOrders(id));
+    }
+
+    /** 未结工单：固定 10 条，按创建时间倒序 */
+    @GetMapping("/customer/{id}/tickets")
+    public RestBean<List<TicketBriefVo>> customerTickets(@PathVariable("id") long id) {
+        return RestBean.success(customerQueryService.getOpenTickets(id));
     }
 
     @GetMapping("/account/{uid}")

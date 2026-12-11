@@ -128,6 +128,20 @@ public final class McpServer {
                 "按用户 id 查询账号资料快照（用户名、邮箱、角色、性别、简介）。",
                 accountSchema));
 
+        ObjectNode customerSchema = objectSchema();
+        ObjectNode customerProps = customerSchema.putObject("properties");
+        customerProps.set("customerId", property("integer", "客户 id"));
+        customerSchema.putArray("required").add("customerId");
+        tools.add(tool("get_customer_profile",
+                "查询客户画像：姓名、脱敏手机号、城市、会员等级、是否 VIP、累计消费、最近活跃时间。",
+                customerSchema));
+        tools.add(tool("recent_orders",
+                "查询客户最近 5 笔订单（订单号、商品、金额、状态、下单时间）。",
+                customerSchema));
+        tools.add(tool("open_tickets",
+                "查询客户当前未结工单（最多 10 条，按时间倒序，含类型、状态、优先级、内容）。",
+                customerSchema));
+
         return result;
     }
 
@@ -143,6 +157,12 @@ public final class McpServer {
                         + encode(args.path("status").asText(""))
                         + "&limit=" + args.path("limit").asInt(10));
                 case "get_account" -> backend.get("/internal/agent/account/" + args.path("uid").asInt(0));
+                case "get_customer_profile" -> backend.get("/internal/agent/customer/"
+                        + args.path("customerId").asLong(0));
+                case "recent_orders" -> backend.get("/internal/agent/customer/"
+                        + args.path("customerId").asLong(0) + "/orders");
+                case "open_tickets" -> backend.get("/internal/agent/customer/"
+                        + args.path("customerId").asLong(0) + "/tickets");
                 default -> throw new RpcError(-32602, "unknown tool: " + name);
             };
             return toolResult(text, false);
