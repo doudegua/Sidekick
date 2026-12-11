@@ -43,7 +43,9 @@ public class RequestLogFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-        if(this.isIgnoreUrl(request.getServletPath())) {
+        // SSE 是长连接：ContentCachingResponseWrapper 会在 doFilter 返回后复制响应并关闭它，
+        // 异步推送会被直接掐断（表现为只收到第一条事件）。流式接口必须完全绕开包装。
+        if(this.isIgnoreUrl(request.getServletPath()) || isEventStream(request)) {
             filterChain.doFilter(request, response);
         } else {
             long startTime = System.currentTimeMillis();
@@ -60,6 +62,15 @@ public class RequestLogFilter extends OncePerRequestFilter {
      * @param url 路径
      * @return 是否忽略
      */
+    /** 判断是否 SSE 长连接：路径以 /stream 结尾，或 Accept 指定 text/event-stream */
+    private boolean isEventStream(HttpServletRequest request) {
+        if (request.getRequestURI().endsWith("/stream")) {
+            return true;
+        }
+        String accept = request.getHeader("Accept");
+        return accept != null && accept.contains("text/event-stream");
+    }
+
     private boolean isIgnoreUrl(String url){
         for (String ignore : ignores) {
             if(url.startsWith(ignore)) return true;

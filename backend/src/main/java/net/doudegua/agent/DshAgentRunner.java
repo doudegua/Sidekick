@@ -12,7 +12,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 /**
  * 跑一次 agent 任务：起一个 dsh 子进程，initialize，发一条 prompt，
@@ -49,6 +51,15 @@ public class DshAgentRunner {
      * @param prompt    用户消息文本
      */
     public AgentRunResult run(String sessionId, String prompt) {
+        return run(sessionId, prompt, event -> {
+        });
+    }
+
+    /**
+     * 带事件观察者的版本：把执行过程（步骤、工具调用、助手文本、结束原因）
+     * 实时交给调用方，用于 SSE 推送。观察者抛异常不影响任务本身。
+     */
+    public AgentRunResult run(String sessionId, String prompt, Consumer<AgentEvent> observer) {
         final long start = System.nanoTime();
         try (DshProcess dsh = DshProcess.start(config)) {
             CompletableFuture<AgentRunResult> finished = new CompletableFuture<>();
@@ -57,7 +68,7 @@ public class DshAgentRunner {
             // 进程退出时立刻让等待方失败，而不是干等到任务超时
             dsh.onClosed(() -> finished.completeExceptionally(
                     new IOException("dsh 子进程提前退出。stderr: " + dsh.stderrTail())));
-            dsh.onNotification(frame -> onNotification(frame, sessionId, finished, lastAssistantText, start));
+            dsh.onNotification(frame -> onNotification(frame, sessionId, finished, lastAssistantText, start, observer));
 
             JsonNode init = dsh.request("initialize", initializeParams(), config.getStartupTimeout());
             log.info("dsh initialize 完成: {} session={}", init.path("serverInfo").path("name").asText(), sessionId);
@@ -115,7 +126,8 @@ public class DshAgentRunner {
     private void onNotification(JsonNode frame, String sessionId,
                                 CompletableFuture<AgentRunResult> finished,
                                 AtomicReference<String> lastAssistantText,
-                                long start) {
+                                long start,
+                                Consumer<AgentEvent> observer) {
         String method = frame.path("method").asText("");
         JsonNode params = frame.path("params");
 
@@ -136,11 +148,29 @@ public class DshAgentRunner {
         }
         JsonNode event = params.path("event");
         String type = event.path("type").asText("");
+        JsonNode data = event.path("data");
         switch (type) {
-            case "assistant/message" -> lastAssistantText.set(extractText(event));
+            case "step/start" -> emit(observer, "step/start", Map.of(
+                    "turn", data.path("turn").asInt(),
+                    "step", data.path("step").asInt()));
+            case "tool/call" -> emit(observer, "tool/call", Map.of(
+                    "turn", data.path("turn").asInt(),
+                    "step", data.path("step").asInt(),
+                    "callId", data.path("callId").asText(""),
+                    "name", data.path("name").asText(""),
+                    "arguments", truncate(data.path("arguments").asText(""), 600)));
+            case "tool/result" -> emit(observer, "tool/result", Map.of(
+                    "callId", data.path("message").path("toolCallId").asText(""),
+                    "text", truncate(extractMessageText(data.path("message")), 800)));
+            case "assistant/message" -> {
+                String text = extractText(event);
+                lastAssistantText.set(text);
+                emit(observer, "assistant/message", Map.of("text", text));
+            }
             case "turn/end" -> {
                 JsonNode reason = event.path("data").path("reason");
                 String kind = reason.path("kind").asText("");
+                emit(observer, "turn/end", Map.of("kind", kind));
                 if ("completed".equals(kind)) {
                     finished.complete(AgentRunResult.success(lastAssistantText.get(), elapsedMs(start)));
                 } else {
@@ -158,9 +188,28 @@ public class DshAgentRunner {
         }
     }
 
-    /** 把一条 assistant 消息里的 text block 拼起来；没有文本就返回空串。 */
+    private static void emit(Consumer<AgentEvent> observer, String type, Map<String, Object> payload) {
+        try {
+            observer.accept(AgentEvent.of(type, payload));
+        } catch (RuntimeException ignored) {
+            // 观察者出错不能把读线程带走
+        }
+    }
+
+    private static String truncate(String text, int max) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() <= max ? text : text.substring(0, max) + "…";
+    }
+
+    /** 把一条消息里的 text block 拼起来；没有文本就返回空串。 */
     private String extractText(JsonNode event) {
-        JsonNode content = event.path("data").path("message").path("content");
+        return extractMessageText(event.path("data").path("message"));
+    }
+
+    private static String extractMessageText(JsonNode message) {
+        JsonNode content = message.path("content");
         if (!content.isArray()) {
             return "";
         }

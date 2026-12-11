@@ -3,6 +3,8 @@ package net.doudegua.service.impl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import net.doudegua.agent.AgentEvent;
+import net.doudegua.agent.AgentEventPublisher;
 import net.doudegua.agent.AgentMqConst;
 import net.doudegua.agent.AgentRunResult;
 import net.doudegua.agent.AgentTaskMessage;
@@ -18,7 +20,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -47,6 +51,9 @@ public class AgentTaskServiceImpl implements AgentTaskService {
 
     @Resource
     RabbitTemplate rabbitTemplate;
+
+    @Resource
+    AgentEventPublisher agentEventPublisher;
 
     @Override
     public AgentTask submit(int userId, String prompt) {
@@ -93,18 +100,27 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         }
 
         long start = System.currentTimeMillis();
+        agentEventPublisher.publish(taskId, AgentEvent.of("task/start", Map.of(
+                "taskId", taskId, "sessionId", task.getSessionId())));
         try {
-            AgentRunResult result = dshAgentRunner.run(task.getSessionId(), task.getPrompt());
+            AgentRunResult result = dshAgentRunner.run(task.getSessionId(), task.getPrompt(),
+                    event -> agentEventPublisher.publish(taskId, event));
             log.info("agent 任务结束: id={} status={} 耗时={}ms", taskId, result.status(),
                     System.currentTimeMillis() - start);
             writeTerminal(taskId, toTaskStatus(result.status()), result.text(),
                     result.errorCode(), result.error());
+            publishEnd(taskId, result);
         } catch (RuntimeException e) {
             // 不能让异常冒到监听器：消息会重试，但任务已经被 claim 成 RUNNING，
             // 重试时 claim 必然失败被跳过，任务会永远停在 RUNNING。
             // 未知异常记成 ERROR 终态，至少状态是诚实的、能被看到。
             log.error("任务执行抛出未预期异常，记为 ERROR: id={}", taskId, e);
             writeTerminal(taskId, AgentTaskStatus.ERROR, null, "DSH_ERROR", String.valueOf(e.getMessage()));
+            Map<String, Object> end = new LinkedHashMap<>();
+            end.put("status", AgentTaskStatus.ERROR.name());
+            end.put("errorCode", "DSH_ERROR");
+            end.put("errorMessage", String.valueOf(e.getMessage()));
+            agentEventPublisher.publish(taskId, AgentEvent.of("task/end", end));
         }
     }
 
@@ -144,6 +160,17 @@ public class AgentTaskServiceImpl implements AgentTaskService {
             // 恢复失败不该阻止应用启动；新任务不受影响
             log.warn("启动恢复失败", e);
         }
+    }
+
+    /** 终态事件。前端收到它就可以关闭 SSE，不用等连接超时。 */
+    private void publishEnd(long taskId, AgentRunResult result) {
+        Map<String, Object> end = new LinkedHashMap<>();
+        end.put("status", toTaskStatus(result.status()).name());
+        end.put("text", result.text());
+        end.put("errorCode", result.errorCode());
+        end.put("errorMessage", result.error());
+        end.put("durationMs", result.durationMs());
+        agentEventPublisher.publish(taskId, AgentEvent.of("task/end", end));
     }
 
     private void writeTerminal(long taskId, AgentTaskStatus status, String result,

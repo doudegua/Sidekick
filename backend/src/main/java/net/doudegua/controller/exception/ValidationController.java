@@ -9,7 +9,9 @@ import org.springframework.validation.FieldError;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
@@ -111,6 +113,16 @@ public class ValidationController {
      * 走到这里的都是服务端自己没兜住的问题。
      * 具体的异常堆栈只写日志，不放进响应体 —— 别把内部实现细节喂给调用方。
      */
+    /**
+     * 主动抛出的状态异常（比如 SSE 的 404）要把 HTTP 状态码带出去。
+     * 兜底 handler 返回的是 200 + body code，不能用于"资源不存在"这类语义。
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<RestBean<Void>> handleResponseStatus(ResponseStatusException e) {
+        return ResponseEntity.status(e.getStatusCode())
+                .body(RestBean.failure(e.getStatusCode().value(), e.getReason()));
+    }
+
     @ExceptionHandler(Exception.class)
     public RestBean<Void> handleUnexpected(Exception e) {
         log.error("未预期的异常", e);

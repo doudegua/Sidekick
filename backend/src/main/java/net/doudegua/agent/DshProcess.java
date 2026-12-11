@@ -44,8 +44,8 @@ public final class DshProcess implements AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     /** stderr 只留最后这么多字符，够排错又不至于把内存吃满。 */
     private static final int STDERR_KEEP_CHARS = 8 * 1024;
-    /** shutdown 之后等进程退出的上限，超时就强杀。 */
-    private static final Duration SHUTDOWN_GRACE = Duration.ofSeconds(5);
+    /** shutdown 之后等进程退出的上限，超时就强杀。实测 dsh 0.4 秒内退出。 */
+    private static final Duration SHUTDOWN_GRACE = Duration.ofSeconds(3);
 
     private final Process process;
     private final BufferedWriter stdin;
@@ -228,7 +228,13 @@ public final class DshProcess implements AutoCloseable {
             return;
         }
         try {
-            request("shutdown", null, SHUTDOWN_GRACE);
+            // 这里不能走 request()：它一看到 closed 就会拒绝，shutdown 根本发不出去。
+            // 直接写协议帧，不需要等响应 —— 进程退出本身就是确认。
+            ObjectNode frame = MAPPER.createObjectNode();
+            frame.put("jsonrpc", "2.0");
+            frame.put("id", Long.toString(idSeq.getAndIncrement()));
+            frame.put("method", "shutdown");
+            writeLine(MAPPER.writeValueAsString(frame));
         } catch (Exception ignored) {
             // 子进程可能已经死了，shutdown 失败不影响后面的清理
         }

@@ -2,6 +2,7 @@ package net.doudegua.config;
 
 import com.auth0.jwt.JWT;
 import jakarta.annotation.Resource;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -46,6 +47,8 @@ public class SecurityConfiguration {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
                 .authorizeHttpRequests(conf -> conf
+                        // SSE 完成时会走 ASYNC 派发，第二次进过滤链不该再被拦一次
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         // 认证入口本身必须放行，否则登录/注册/重置密码全都进不来
                         .requestMatchers("/api/auth/**", "/error").permitAll()
                         // 取图按不可猜的 UUID key 公开：<img src> 带不了 Authorization 头
