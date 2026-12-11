@@ -1,0 +1,251 @@
+package net.doudegua.mcp;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import java.io.BufferedReader;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+
+/**
+ * 极简 MCP server（stdio）。
+ * <p>
+ * DSH 的 mcp-client 会把它当子进程拉起，通过 stdin/stdout 交换
+ * newline-delimited JSON-RPC 2.0。这里只实现 tools 能力需要的四个方法：
+ * initialize、tools/list、tools/call、ping；其它方法按协议返回 -32601。
+ * <p>
+ * 工具执行时用服务令牌调后端的 /internal/agent/** 接口。agent 没有用户 JWT，
+ * 它在系统里的身份是服务令牌；任务归属在 db_agent_task.user_id 里审计。
+ * <p>
+ * stdout 只放协议帧，日志一律写 stderr —— 混一行日志就会破坏 JSON-RPC 通道。
+ */
+public final class McpServer {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final String SERVER_NAME = "agentic-web-mcp";
+    private static final String SERVER_VERSION = "0.1.0";
+    /** dsh-mcp-client 实测使用这个协议版本 */
+    private static final String PROTOCOL_VERSION = "2025-11-25";
+
+    private final BackendClient backend;
+    private final PrintStream out;
+
+    private McpServer(BackendClient backend, PrintStream out) {
+        this.backend = backend;
+        this.out = out;
+    }
+
+    public static void main(String[] args) throws Exception {
+        BackendClient backend = new BackendClient(
+                System.getenv().getOrDefault("BACKEND_BASE_URL", "http://127.0.0.1:8080"),
+                System.getenv("AGENT_TOKEN"));
+        PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
+        BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        McpServer server = new McpServer(backend, out);
+        log("started, backend=" + backend.baseUrl());
+
+        String line;
+        while ((line = in.readLine()) != null) {
+            if (line.isBlank()) {
+                continue;
+            }
+            JsonNode request;
+            try {
+                request = MAPPER.readTree(line);
+            } catch (Exception e) {
+                continue; // 畸形行按协议跳过
+            }
+            JsonNode id = request.get("id");
+            String method = request.path("method").asText("");
+            if (id == null || id.isNull()) {
+                continue; // 通知（notifications/initialized 等）不需要响应
+            }
+            try {
+                JsonNode result = switch (method) {
+                    case "initialize" -> server.initialize(request.path("params"));
+                    case "ping" -> MAPPER.createObjectNode();
+                    case "tools/list" -> server.toolsList();
+                    case "tools/call" -> server.toolsCall(request.path("params"));
+                    default -> throw new RpcError(-32601, "unknown method: " + method);
+                };
+                server.respond(id, result, null);
+            } catch (RpcError e) {
+                server.respond(id, null, e);
+            } catch (Exception e) {
+                server.respond(id, null, new RpcError(-32603, String.valueOf(e.getMessage())));
+            }
+        }
+    }
+
+    private JsonNode initialize(JsonNode params) {
+        String requested = params.path("protocolVersion").asText("");
+        ObjectNode result = MAPPER.createObjectNode();
+        result.put("protocolVersion", requested.isBlank() ? PROTOCOL_VERSION : requested);
+        ObjectNode capabilities = result.putObject("capabilities");
+        capabilities.putObject("tools");
+        ObjectNode info = result.putObject("serverInfo");
+        info.put("name", SERVER_NAME);
+        info.put("version", SERVER_VERSION);
+        return result;
+    }
+
+    private JsonNode toolsList() {
+        ObjectNode result = MAPPER.createObjectNode();
+        ArrayNode tools = result.putArray("tools");
+
+        ObjectNode lookupSchema = objectSchema();
+        ObjectNode lookupProps = lookupSchema.putObject("properties");
+        lookupProps.set("keyword", property("string", "用户名或邮箱的一部分"));
+        lookupSchema.putArray("required").add("keyword");
+        tools.add(tool("lookup_user",
+                "按用户名或邮箱关键字查询账号，返回 id、用户名、邮箱、角色。用于客服/运营核对账号信息。",
+                lookupSchema));
+
+        ObjectNode tasksSchema = objectSchema();
+        ObjectNode tasksProps = tasksSchema.putObject("properties");
+        tasksProps.set("status", property("string", "可选，任务状态：PENDING/RUNNING/SUCCESS/FAILED/TIMEOUT/ERROR"));
+        tasksProps.set("limit", property("integer", "可选，默认 10，最大 20"));
+        tools.add(tool("list_agent_tasks",
+                "查询最近的 agent 任务，可按状态过滤，返回任务 id、发起人、状态和结果摘要。",
+                tasksSchema));
+
+        ObjectNode accountSchema = objectSchema();
+        ObjectNode accountProps = accountSchema.putObject("properties");
+        accountProps.set("uid", property("integer", "用户 id"));
+        accountSchema.putArray("required").add("uid");
+        tools.add(tool("get_account",
+                "按用户 id 查询账号资料快照（用户名、邮箱、角色、性别、简介）。",
+                accountSchema));
+
+        return result;
+    }
+
+    private JsonNode toolsCall(JsonNode params) {
+        String name = params.path("name").asText("");
+        JsonNode args = params.path("arguments");
+        try {
+            String text = switch (name) {
+                case "lookup_user" -> backend.get("/internal/agent/users?keyword="
+                        + encode(args.path("keyword").asText(""))
+                        + "&limit=" + args.path("limit").asInt(10));
+                case "list_agent_tasks" -> backend.get("/internal/agent/tasks?status="
+                        + encode(args.path("status").asText(""))
+                        + "&limit=" + args.path("limit").asInt(10));
+                case "get_account" -> backend.get("/internal/agent/account/" + args.path("uid").asInt(0));
+                default -> throw new RpcError(-32602, "unknown tool: " + name);
+            };
+            return toolResult(text, false);
+        } catch (RpcError e) {
+            throw e;
+        } catch (Exception e) {
+            return toolResult("工具调用失败: " + e.getMessage(), true);
+        }
+    }
+
+    private JsonNode toolResult(String text, boolean isError) {
+        ObjectNode result = MAPPER.createObjectNode();
+        ArrayNode content = result.putArray("content");
+        ObjectNode block = content.addObject();
+        block.put("type", "text");
+        block.put("text", text);
+        result.put("isError", isError);
+        return result;
+    }
+
+    private void respond(JsonNode id, JsonNode result, RpcError error) {
+        ObjectNode frame = MAPPER.createObjectNode();
+        frame.put("jsonrpc", "2.0");
+        frame.set("id", id);
+        if (error != null) {
+            ObjectNode err = frame.putObject("error");
+            err.put("code", error.code);
+            err.put("message", error.getMessage());
+        } else {
+            frame.set("result", result);
+        }
+        try {
+            out.println(MAPPER.writeValueAsString(frame));
+        } catch (Exception e) {
+            log("写协议帧失败: " + e.getMessage());
+        }
+    }
+
+    private static ObjectNode objectSchema() {
+        ObjectNode schema = MAPPER.createObjectNode();
+        schema.put("type", "object");
+        return schema;
+    }
+
+    private static ObjectNode tool(String name, String description, ObjectNode inputSchema) {
+        ObjectNode tool = MAPPER.createObjectNode();
+        tool.put("name", name);
+        tool.put("description", description);
+        tool.set("inputSchema", inputSchema);
+        return tool;
+    }
+
+    private static ObjectNode property(String type, String description) {
+        ObjectNode property = MAPPER.createObjectNode();
+        property.put("type", type);
+        property.put("description", description);
+        return property;
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    private static void log(String message) {
+        System.err.println("[agentic-web-mcp] " + message);
+    }
+
+    /** 协议层错误；工具内部的失败走 isError=true 的 result，不走这里 */
+    private static final class RpcError extends RuntimeException {
+        private final int code;
+
+        private RpcError(int code, String message) {
+            super(message);
+            this.code = code;
+        }
+    }
+
+    /** 调后端内部接口的小客户端 */
+    private record BackendClient(String baseUrl, String token) {
+
+        private static final HttpClient HTTP = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
+
+        String get(String path) throws Exception {
+            HttpRequest.Builder builder = HttpRequest.newBuilder()
+                    .uri(URI.create(baseUrl + path))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Accept", "application/json")
+                    .GET();
+            if (token != null && !token.isBlank()) {
+                builder.header("X-Agent-Token", token);
+            }
+            HttpResponse<String> response = HTTP.send(builder.build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() != 200) {
+                throw new IllegalStateException("后端返回 HTTP " + response.statusCode() + ": " + response.body());
+            }
+            JsonNode root = MAPPER.readTree(response.body());
+            if (root.path("code").asInt(-1) != 200) {
+                throw new IllegalStateException("后端业务失败: " + root.path("message").asText());
+            }
+            return MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root.path("data"));
+        }
+    }
+}

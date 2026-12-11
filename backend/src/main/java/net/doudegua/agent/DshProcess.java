@@ -96,6 +96,17 @@ public final class DshProcess implements AutoCloseable {
         env.keySet().removeIf(k -> k.startsWith("DSH_"));
         env.put("DSH_HOME", home.toString());
 
+        // MCP server 的启动参数通过环境变量传：dsh-mcp-client 会清洗环境后再按配置注入，
+        // patch 文件里用 !!js process.env.* 读取这几个值（见 agent/cordis.patch.yml）
+        String mcpCommand = cfg.getMcpCommand();
+        if (mcpCommand != null && !mcpCommand.isBlank()) {
+            env.put("AGENT_MCP_CMD", Path.of(mcpCommand).toAbsolutePath().normalize().toString());
+        }
+        env.put("AGENT_BACKEND_URL", cfg.getBackendUrl());
+        env.put("AGENT_SERVICE_TOKEN", cfg.getServiceToken());
+        env.put("AGENT_JAVA_BIN",
+                Path.of(System.getProperty("java.home"), "bin", "java").toString());
+
         if (cfg.getApiKey() != null && !cfg.getApiKey().isBlank()) {
             env.put("DEEPSEEK_API_KEY", cfg.getApiKey().trim());
         } else {

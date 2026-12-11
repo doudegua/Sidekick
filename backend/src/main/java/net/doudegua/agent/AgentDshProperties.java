@@ -60,6 +60,22 @@ public class AgentDshProperties {
      */
     private String apiKeyFile;
 
+    /**
+     * MCP server 的启动脚本（默认 mcp-server/run.sh）。
+     * 走脚本而不是直接写 java -jar，是因为 MCP 子进程的环境会被清洗，
+     * 命令行里只留一个绝对路径最省事。
+     */
+    private String mcpCommand;
+
+    /** MCP server 回调后端内部接口用的基址 */
+    private String backendUrl = "http://127.0.0.1:8080";
+
+    /**
+     * 内部接口服务令牌，同时传给 MCP server。
+     * 默认值只适合本地；部署时用 AGENT_SERVICE_TOKEN 覆盖，且必须和 MCP 侧一致。
+     */
+    private String serviceToken = "local-dev-agent-token";
+
     private String provider = "deepseek-official";
     private String model = "deepseek-flash";
 

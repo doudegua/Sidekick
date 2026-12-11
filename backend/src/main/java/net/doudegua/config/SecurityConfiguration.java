@@ -41,6 +41,7 @@ public class SecurityConfiguration {
     @Resource
     AccountService accountService;
 
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
@@ -51,6 +52,8 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/image/*").permitAll()
                         // 健康检查/指标给监控用，不经过业务鉴权
                         .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
+                        // 内部接口不用用户 JWT，令牌校验在 AgentInternalAuthFilter 里做（fail closed）
+                        .requestMatchers("/internal/agent/**").permitAll()
                         // 其余一律要登录。后续的 agent 任务接口就落在这一行后面，
                         // 任务归属直接取 JWT 里的 uid，不需要单独再开权限
                         .anyRequest().authenticated()

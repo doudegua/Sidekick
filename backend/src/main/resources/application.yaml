@@ -115,6 +115,10 @@ agent:
     patch: ${AGENT_DSH_PATCH:${agent.dsh.root}/cordis.patch.yml}
     workspace: ${AGENT_DSH_WORKSPACE:${agent.dsh.root}/workspace}
     system-prompt-file: ${AGENT_DSH_PROMPT_FILE:${agent.dsh.root}/prompts/system.md}
+    mcp-command: ${AGENT_MCP_CMD:${agent.dsh.root}/../mcp-server/run.sh}
+    backend-url: ${AGENT_BACKEND_URL:http://127.0.0.1:8080}
+    # 内部接口服务令牌：后端过滤器与 MCP server 共用同一条，部署必须覆盖
+    service-token: ${AGENT_SERVICE_TOKEN:local-dev-agent-token}
     api-key: ${DEEPSEEK_API_KEY:}
     # 进程环境里没有 key 时回退读这个文件（被 gitignore 挡住），IDEA 里直接点运行也能用
     api-key-file: ${AGENT_DSH_API_KEY_FILE:${agent.dsh.root}/.env}

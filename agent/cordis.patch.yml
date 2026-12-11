@@ -4,7 +4,23 @@
 #   bundle 层  →  $DSH_HOME/profiles/<name>/cordis.patch.yml  →  $DSH_HOME/cordis.patch.yml  →  这个文件（--patch 传入）
 #
 # 约定：
-#   - 所有项目定制写在这一层（MCP client 条目、system prompt、sandbox 参数等），
-#     不手改 $DSH_HOME 里由 DSH 自动生成的 profile 目录，那部分是可丢弃的。
-#   - 目前还没有需要插入的插件，保持空数组；加内容时在这里追加条目。
-[]
+#   - 所有项目定制写在这一层，不手改 $DSH_HOME 里由 DSH 自动生成的 profile 目录。
+#   - 路径/令牌从环境变量取（Java 启动 dsh 时注入），不把绝对路径写死进仓库。
+#
+# 这里挂一个 MCP server：把后端的只读查询能力包成工具。
+# dsh-mcp-client 会清洗子进程环境，再用 env 里的显式值启动它；
+# 工具名会变成 mcp__agentic__<tool> 的形式。
+- insert:
+    - id: mcp-agentic-backend
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: agentic
+        transport: stdio
+        command: !!js process.env.AGENT_MCP_CMD
+        env:
+          AGENT_JAVA_BIN: !!js process.env.AGENT_JAVA_BIN
+          BACKEND_BASE_URL: !!js process.env.AGENT_BACKEND_URL
+          AGENT_TOKEN: !!js process.env.AGENT_SERVICE_TOKEN
+        toolCallTimeoutMs: 20000
+        # 启动失败不阻止 dsh 起来，但会让工具缺失；排查时看 dsh 的 stderr
+        failOnStartupError: false
