@@ -6,10 +6,12 @@ import lombok.extern.slf4j.Slf4j;
 import net.doudegua.agent.AgentBudgetService;
 import net.doudegua.agent.AgentEvent;
 import net.doudegua.agent.AgentEventPublisher;
+import net.doudegua.agent.AgentPoolProperties;
 import net.doudegua.agent.AgentMqConst;
 import net.doudegua.agent.AgentRunResult;
 import net.doudegua.agent.AgentTaskMessage;
 import net.doudegua.agent.DshAgentRunner;
+import net.doudegua.agent.DshWorkerPool;
 import net.doudegua.entity.dto.AgentTask;
 import net.doudegua.entity.dto.AgentTaskStatus;
 import net.doudegua.mapper.AgentTaskMapper;
@@ -49,6 +51,12 @@ public class AgentTaskServiceImpl implements AgentTaskService {
 
     @Resource
     DshAgentRunner dshAgentRunner;
+
+    @Resource
+    DshWorkerPool dshWorkerPool;
+
+    @Resource
+    AgentPoolProperties agentPoolProperties;
 
     @Resource
     RabbitTemplate rabbitTemplate;
@@ -110,8 +118,12 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         agentEventPublisher.publish(taskId, AgentEvent.of("task/start", Map.of(
                 "taskId", taskId, "sessionId", task.getSessionId())));
         try {
-            AgentRunResult result = dshAgentRunner.run(task.getSessionId(), task.getPrompt(),
-                    event -> agentEventPublisher.publish(taskId, event));
+            // 默认走 worker 池（多会话共享进程），可以按配置切回一任务一进程做对照/回滚
+            AgentRunResult result = agentPoolProperties.isEnabled()
+                    ? dshWorkerPool.run(task.getSessionId(), task.getPrompt(),
+                            event -> agentEventPublisher.publish(taskId, event))
+                    : dshAgentRunner.run(task.getSessionId(), task.getPrompt(),
+                            event -> agentEventPublisher.publish(taskId, event));
             log.info("agent 任务结束: id={} status={} 耗时={}ms", taskId, result.status(),
                     System.currentTimeMillis() - start);
             writeTerminal(taskId, toTaskStatus(result.status()), result.text(),

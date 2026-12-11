@@ -61,8 +61,10 @@ public class AgentRabbitConfiguration {
         configurer.configure(factory, connectionFactory);
         factory.setMessageConverter(messageConverter);
         factory.setPrefetchCount(1);
-        factory.setConcurrentConsumers(2);
-        factory.setMaxConcurrentConsumers(4);
+        // 消费者线程数决定能同时有多少个任务在跑；池的总并发是
+        // agent.pool.workers × sessions-per-worker，这里留到 4/8 才能把池子喂饱。
+        factory.setConcurrentConsumers(4);
+        factory.setMaxConcurrentConsumers(8);
         factory.setDefaultRequeueRejected(false);
         factory.setAdviceChain(RetryInterceptorBuilder.stateless()
                 .maxAttempts(3)

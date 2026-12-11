@@ -126,6 +126,15 @@ agent:
     model: deepseek-flash
     startup-timeout: 30s
     task-timeout: 120s
+  # worker 池：长期存活的 DSH 进程 + 进程内多会话。
+  # enabled=false 时回到一任务一进程（DshAgentRunner）。
+  pool:
+    enabled: ${AGENT_POOL_ENABLED:true}
+    workers: ${AGENT_POOL_WORKERS:2}
+    sessions-per-worker: ${AGENT_POOL_SESSIONS_PER_WORKER:4}
+    # 协议没有按会话关闭，处理满 N 个会话后整进程回收重建
+    recycle-after-sessions: ${AGENT_POOL_RECYCLE_AFTER:50}
+    acquire-timeout: ${AGENT_POOL_ACQUIRE_TIMEOUT:60s}
   # 成本闸门：每人每日 token 预算 + 提交最小间隔，计数在 Redis
   budget:
     daily-tokens: ${AGENT_DAILY_TOKENS:200000}
