@@ -141,3 +141,8 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+
+# 排查消息 reject / 重投行为时打开；平时 INFO 就够
+logging:
+  level:
+    org.springframework.amqp.rabbit.listener: INFO

@@ -1,30 +1,43 @@
 package net.doudegua.service.impl;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import net.doudegua.agent.AgentMqConst;
 import net.doudegua.agent.AgentRunResult;
+import net.doudegua.agent.AgentTaskMessage;
 import net.doudegua.agent.DshAgentRunner;
 import net.doudegua.entity.dto.AgentTask;
 import net.doudegua.entity.dto.AgentTaskStatus;
 import net.doudegua.mapper.AgentTaskMapper;
 import net.doudegua.service.AgentTaskService;
+import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
 
 /**
- * 任务编排的最小版本：入库 → 线程池里跑 → 把终态写回。
+ * 任务编排：提交 -> MQ -> 消费者抢占 -> 跑 DSH -> 写终态。
  * <p>
- * 这一版故意不接 RabbitMQ：先把"任务状态机 + DSH 子进程 + 结果落库"这条链路跑通，
- * 后面换成 MQ 时，PENDING 之后的那段逻辑（{@link #execute}）原样搬进 consumer 即可。
- * 当前用线程池的代价也说清楚：进程重启会把 RUNNING 的任务留在库里，
- * 需要靠启动时的"僵尸任务回收"或 DLT 补偿，MQ 版本会正经处理这件事。
+ * 三段职责分开是有意的：
+ * <ul>
+ *   <li>{@link #submit} 只写库和投消息，不碰 DSH，所以接口能立刻返回；</li>
+ *   <li>{@link #handle} 由消费者调用，先抢占再执行，重复消息靠 DB 条件更新挡掉；</li>
+ *   <li>{@link #recoverOnStartup} 处理"进程半路被杀"留下的 PENDING/RUNNING。</li>
+ * </ul>
+ * 进程模型仍然是"一任务一 DSH 子进程"，池化留到下一轮，用压测数据决定。
  */
 @Slf4j
 @Service
 public class AgentTaskServiceImpl implements AgentTaskService {
+
+    /** RUNNING 超过这个时长视为僵尸任务，启动时放回 PENDING */
+    private static final long STALE_RUNNING_THRESHOLD_MS = 30 * 60 * 1000L;
 
     @Resource
     AgentTaskMapper agentTaskMapper;
@@ -32,15 +45,16 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     @Resource
     DshAgentRunner dshAgentRunner;
 
-    @Resource(name = "agentTaskExecutor")
-    ExecutorService agentTaskExecutor;
+    @Resource
+    RabbitTemplate rabbitTemplate;
 
     @Override
     public AgentTask submit(int userId, String prompt) {
         AgentTask task = new AgentTask();
         task.setUserId(userId);
-        // sessionId 在入库前就定下来，它同时是 DSH 那边的会话 id；
-        // 用 UUID 而不是"task-{id}"，是为了不依赖自增 id 的时序
+        // sessionId 在入库前就定下来，它同时是 DSH 那边的会话 id。
+        // 必须全局唯一：同名 session 在 DSH 里已存在时，prompt 会被直接拒绝，
+        // 要复用只能走 session/resume（见 DshProcess 的注释）。
         task.setSessionId("task-" + UUID.randomUUID());
         task.setPrompt(prompt);
         task.setStatus(AgentTaskStatus.PENDING);
@@ -48,8 +62,50 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         agentTaskMapper.insert(task);
         log.info("agent 任务已入库: id={} user={} session={}", task.getId(), userId, task.getSessionId());
 
-        agentTaskExecutor.execute(() -> execute(task.getId()));
+        try {
+            rabbitTemplate.convertAndSend(AgentMqConst.TASK_QUEUE, new AgentTaskMessage(task.getId()));
+        } catch (AmqpException e) {
+            // 投递失败时任务会永远停在 PENDING（启动恢复会兜底，但别让前端一直等）。
+            // 直接标成 ERROR 更诚实：这不是 agent 的失败，是编排链路的失败。
+            log.error("agent 任务投递 MQ 失败: id={}", task.getId(), e);
+            AgentTask failed = new AgentTask();
+            failed.setId(task.getId());
+            failed.setStatus(AgentTaskStatus.ERROR);
+            failed.setErrorCode("MQ_PUBLISH_FAILED");
+            failed.setErrorMessage("任务投递失败: " + e.getMessage());
+            failed.setFinishedAt(new Date());
+            agentTaskMapper.updateById(failed);
+        }
         return task;
+    }
+
+    @Override
+    public void handle(long taskId) {
+        if (agentTaskMapper.claimRunning(taskId) == 0) {
+            // 重复消息、或者任务已经被别的消费者领走/已经终结。正常路径，不报错。
+            log.info("任务不需要执行（已领走或已终结）: id={}", taskId);
+            return;
+        }
+        AgentTask task = agentTaskMapper.selectById(taskId);
+        if (task == null) {
+            log.warn("消息里的任务不存在: id={}", taskId);
+            return;
+        }
+
+        long start = System.currentTimeMillis();
+        try {
+            AgentRunResult result = dshAgentRunner.run(task.getSessionId(), task.getPrompt());
+            log.info("agent 任务结束: id={} status={} 耗时={}ms", taskId, result.status(),
+                    System.currentTimeMillis() - start);
+            writeTerminal(taskId, toTaskStatus(result.status()), result.text(),
+                    result.errorCode(), result.error());
+        } catch (RuntimeException e) {
+            // 不能让异常冒到监听器：消息会重试，但任务已经被 claim 成 RUNNING，
+            // 重试时 claim 必然失败被跳过，任务会永远停在 RUNNING。
+            // 未知异常记成 ERROR 终态，至少状态是诚实的、能被看到。
+            log.error("任务执行抛出未预期异常，记为 ERROR: id={}", taskId, e);
+            writeTerminal(taskId, AgentTaskStatus.ERROR, null, "DSH_ERROR", String.valueOf(e.getMessage()));
+        }
     }
 
     @Override
@@ -62,35 +118,42 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     }
 
     /**
-     * 真正跑一次任务。只被线程池调用。
+     * 启动恢复。
      * <p>
-     * 这里不用 @Transactional：DSH 那次调用要几秒到几分钟，
-     * 把长事务套在它外面会一直占着数据库连接，也没必要。
-     * 两次状态写入各自是短事务（自动提交）。
+     * 两类问题：PENDING 的任务可能因为"写库成功、投消息失败"而卡住；
+     * RUNNING 的任务可能因为 worker 被杀而卡住。前者直接重投（重复投递由 claim 挡掉），
+     * 后者超过阈值先放回 PENDING 再重投。
+     * <p>
+     * 多实例部署时每个实例都会做一遍，重复消息同样靠 claim 保证只执行一次。
      */
-    private void execute(long taskId) {
-        AgentTask task = agentTaskMapper.selectById(taskId);
-        if (task == null || task.getStatus().isTerminal()) {
-            return;
+    @EventListener(ApplicationReadyEvent.class)
+    public void recoverOnStartup() {
+        try {
+            Date staleBefore = new Date(System.currentTimeMillis() - STALE_RUNNING_THRESHOLD_MS);
+            int reset = agentTaskMapper.resetStaleRunning(staleBefore);
+
+            List<AgentTask> pending = agentTaskMapper.selectList(
+                    Wrappers.<AgentTask>lambdaQuery().eq(AgentTask::getStatus, AgentTaskStatus.PENDING));
+            for (AgentTask task : pending) {
+                rabbitTemplate.convertAndSend(AgentMqConst.TASK_QUEUE, new AgentTaskMessage(task.getId()));
+            }
+            if (reset > 0 || !pending.isEmpty()) {
+                log.warn("启动恢复：僵尸 RUNNING 重置 {} 条，PENDING 重投 {} 条", reset, pending.size());
+            }
+        } catch (Exception e) {
+            // 恢复失败不该阻止应用启动；新任务不受影响
+            log.warn("启动恢复失败", e);
         }
+    }
 
-        AgentTask running = new AgentTask();
-        running.setId(taskId);
-        running.setStatus(AgentTaskStatus.RUNNING);
-        running.setStartedAt(new Date());
-        agentTaskMapper.updateById(running);
-
-        long start = System.currentTimeMillis();
-        AgentRunResult result = dshAgentRunner.run(task.getSessionId(), task.getPrompt());
-        log.info("agent 任务结束: id={} status={} 耗时={}ms", taskId, result.status(),
-                System.currentTimeMillis() - start);
-
+    private void writeTerminal(long taskId, AgentTaskStatus status, String result,
+                               String errorCode, String errorMessage) {
         AgentTask finished = new AgentTask();
         finished.setId(taskId);
-        finished.setStatus(toTaskStatus(result.status()));
-        finished.setResult(result.text());
-        finished.setErrorCode(result.errorCode());
-        finished.setErrorMessage(truncate(result.error()));
+        finished.setStatus(status);
+        finished.setResult(result);
+        finished.setErrorCode(errorCode);
+        finished.setErrorMessage(truncate(errorMessage));
         finished.setFinishedAt(new Date());
         agentTaskMapper.updateById(finished);
     }
