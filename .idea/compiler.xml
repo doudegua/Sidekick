@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CompilerConfiguration">
+    <!--
+      Lombok 注解处理。
+      IDEA 默认不跑注解处理器，不配这段的话 @Data/@Slf4j 在编辑器里全红
+      （Maven 命令行能过，IDE 里报 cannot find symbol，很容易误判成依赖问题）。
+      processorPath 用本地 Maven 仓库里的 lombok 1.18.42，与 Boot 3.5.11 管理的版本一致。
+    -->
+    <annotationProcessing>
+      <profile default="true" name="Default" enabled="true" />
+      <profile name="Annotation profile for agentic-web-backend" enabled="true">
+        <sourceOutputDir name="target/generated-sources/annotations" />
+        <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
+        <outputRelativeToContentRoot value="true" />
+        <processorPath useClasspath="false">
+          <entry name="$MAVEN_REPOSITORY$/org/projectlombok/lombok/1.18.42/lombok-1.18.42.jar" />
+        </processorPath>
+        <module name="agentic-web-backend" />
+      </profile>
+      <profile name="Maven default annotation processors profile" enabled="true">
+        <sourceOutputDir name="target/generated-sources/annotations" />
+        <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
+        <outputRelativeToContentRoot value="true" />
+      </profile>
+    </annotationProcessing>
+    <bytecodeTargetLevel>
+      <module name="agentic-web-backend" target="21" />
+    </bytecodeTargetLevel>
+  </component>
+  <component name="JavacSettings">
+    <!--
+      -parameters：Spring MVC 的 @RequestParam/@PathVariable 不写 name 时要靠参数名反射，
+      不加这个编译选项启动能过，运行时拿参数会报 "Name for argument not specified"。
+    -->
+    <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="agentic-web-backend" options="-parameters" />
+    </option>
+  </component>
+</project>

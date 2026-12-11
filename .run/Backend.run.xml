@@ -1,0 +1,14 @@
+<component name="ProjectRunConfigurationManager">
+  <!--
+    后端：Spring Boot 运行配置。
+    module 名取 pom 的 artifactId（Maven 导入后 IDEA 建出来的模块名）。
+    项目 SDK 必须是 21；pom 的 java.version 也是 21，两边对齐。
+  -->
+  <configuration default="false" name="Backend (Spring Boot)" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <module name="agentic-web-backend" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="net.doudegua.AgenticWebApplication" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

@@ -7,9 +7,13 @@ target/
 .mvn/wrapper/maven-wrapper.properties
 
 # ---- IDE ----
-.idea/
+# .idea 特意进仓库：Maven 模块、前端模块、运行配置、数据源连接都靠它，换机器打开即可用。
+# 个人状态（workspace.xml、dataSources.local.xml 等）由 .idea/.gitignore 单独挡掉。
 *.iml
+!agentic-web.iml
+!frontend/frontend.iml
 .vscode/
+out/
 
 # ---- 本机密钥与配置 ----
 .env

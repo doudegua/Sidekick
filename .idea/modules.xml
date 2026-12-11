@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <!-- 根模块：只承载项目根目录，不放源码 -->
+      <module fileurl="file://$PROJECT_DIR$/agentic-web.iml" filepath="$PROJECT_DIR$/agentic-web.iml" />
+      <!-- 前端作为 Node/WEB 模块，package.json 放在它的内容根下，IDEA 才能识别脚本与依赖 -->
+      <module fileurl="file://$PROJECT_DIR$/frontend/frontend.iml" filepath="$PROJECT_DIR$/frontend/frontend.iml" />
+      <!-- backend 是 Maven 模块，由 misc.xml 里的 MavenProjectsManager 导入时创建，
+           名字取 pom 的 artifactId：agentic-web-backend -->
+    </modules>
+  </component>
+</project>

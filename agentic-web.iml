@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<module type="GENERAL_MODULE" version="4">
+  <component name="NewModuleRootManager" inherit-compiler-output="true">
+    <exclude-output />
+    <content url="file://$MODULE_DIR$">
+      <!-- 根模块不把子模块的源码算进来，避免同名文件在项目视图里出现两份 -->
+      <excludeFolder url="file://$MODULE_DIR$/backend" />
+      <excludeFolder url="file://$MODULE_DIR$/frontend" />
+      <excludeFolder url="file://$MODULE_DIR$/agent" />
+      <excludeFolder url="file://$MODULE_DIR$/mcp-server" />
+    </content>
+    <orderEntry type="sourceFolder" forTests="false" />
+  </component>
+</module>
