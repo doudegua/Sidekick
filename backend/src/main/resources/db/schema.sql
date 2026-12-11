@@ -103,3 +103,67 @@ CREATE TABLE IF NOT EXISTS db_agent_task (
     UNIQUE KEY uk_session (session_id),
     KEY idx_user_created (user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='agent 任务';
+
+-- ---------------------------------------------------------------------------
+-- 客服场景 mock 业务表（customer / product / customer_order / service_ticket /
+-- knowledge_article）。
+--
+-- 这些表是"信息周转"的载体：客户画像、订单、工单、知识库都是读多写少的热点数据，
+-- 也是 agent 工具要查的东西。数据由 perf/mock/generate_mock_data.py 生成，
+-- 表结构进 schema.sql 保证换机器能重放。
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS db_customer (
+    id             BIGINT       NOT NULL AUTO_INCREMENT,
+    name           VARCHAR(64)  NOT NULL,
+    phone          VARCHAR(32)  NOT NULL,
+    city           VARCHAR(32)  NOT NULL DEFAULT '',
+    level          TINYINT      NOT NULL DEFAULT 0 COMMENT '0普通 1银 2金 3钻石',
+    vip            TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '热点标记：压测时高价值客户集中打',
+    total_spend    DECIMAL(12,2) NOT NULL DEFAULT 0,
+    last_active_at DATETIME              DEFAULT NULL,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_level_vip (level, vip),
+    KEY idx_last_active (last_active_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客户';
+
+CREATE TABLE IF NOT EXISTS db_customer_order (
+    id           BIGINT        NOT NULL AUTO_INCREMENT,
+    customer_id  BIGINT        NOT NULL,
+    order_no     VARCHAR(32)   NOT NULL,
+    product_name VARCHAR(128)  NOT NULL,
+    amount       DECIMAL(10,2) NOT NULL,
+    status       VARCHAR(16)   NOT NULL COMMENT 'PAID/SHIPPED/REFUNDING/REFUNDED/CLOSED',
+    created_at   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_order_no (order_no),
+    KEY idx_customer_created (customer_id, created_at),
+    KEY idx_status_created (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客户订单';
+
+CREATE TABLE IF NOT EXISTS db_service_ticket (
+    id          BIGINT       NOT NULL AUTO_INCREMENT,
+    customer_id BIGINT       NOT NULL,
+    order_id    BIGINT                DEFAULT NULL,
+    type        VARCHAR(16)  NOT NULL COMMENT '咨询/物流/售后/投诉',
+    status      VARCHAR(16)  NOT NULL COMMENT 'OPEN/PROCESSING/RESOLVED/CLOSED',
+    priority    TINYINT      NOT NULL DEFAULT 1 COMMENT '1低 2中 3高',
+    content     VARCHAR(512) NOT NULL,
+    assignee    VARCHAR(32)  NOT NULL DEFAULT '',
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_customer_created (customer_id, created_at),
+    KEY idx_status_created (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客服工单';
+
+CREATE TABLE IF NOT EXISTS db_knowledge_article (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
+    title      VARCHAR(200) NOT NULL,
+    category   VARCHAR(32)  NOT NULL,
+    content    TEXT         NOT NULL,
+    updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_category (category)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='知识库文章';

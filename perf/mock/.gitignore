@@ -1,0 +1,2 @@
+# 生成出来的数据文件很大，不进仓库；生成器在 generate_mock_data.py
+mock-data.sql
