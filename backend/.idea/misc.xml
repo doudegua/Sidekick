@@ -1,21 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="ExternalStorageConfigurationManager" enabled="true" />
-  <!--
-    Maven 模块只登记 pom 路径，模块本身（名字、依赖、源码根）由 IDEA 导入时生成。
-    手写 backend.iml 会被下一次 Maven 导入覆盖，所以这里不写。
-  -->
   <component name="MavenProjectsManager">
     <option name="originalFiles">
       <list>
-        <option value="$PROJECT_DIR$/backend/pom.xml" />
+        <option value="$PROJECT_DIR$/pom.xml" />
       </list>
     </option>
   </component>
-  <!--
-    项目 JDK：21。和 backend/pom.xml 的 java.version=21 对齐，
-    免得多模块之间 language level 打架。
-  -->
   <component name="ProjectRootManager" version="2" languageLevel="JDK_21" default="true" project-jdk-name="21" project-jdk-type="JavaSDK">
     <output url="file://$PROJECT_DIR$/out" />
   </component>

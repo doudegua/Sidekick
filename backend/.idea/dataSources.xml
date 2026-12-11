@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="DataSourceManagerImpl" format="xml" multifile-model="true">
-    <!-- 本地 MySQL：库名 agentic_web，root 无密码，和 application.yaml 的默认值一致 -->
     <data-source source="LOCAL" name="agentic_web@localhost" uuid="4f1a6c2e-7b3d-4a91-9c8e-1d2b3a4c5d6e">
       <driver-ref>mysql.8</driver-ref>
       <synchronize>true</synchronize>
       <imported>true</imported>
-      <remarks>$PROJECT_DIR$/backend/src/main/resources/application.yaml</remarks>
+      <remarks>$PROJECT_DIR$/src/main/resources/application.yaml</remarks>
       <jdbc-driver>com.mysql.cj.jdbc.Driver</jdbc-driver>
       <jdbc-url>jdbc:mysql://localhost:3306/agentic_web</jdbc-url>
       <jdbc-additional-properties>
@@ -16,12 +15,11 @@
       </jdbc-additional-properties>
       <working-dir>$ProjectFileDir$</working-dir>
     </data-source>
-    <!-- 本地 Redis：JWT 黑名单、邮箱验证码、限流计数都在这里 -->
     <data-source source="LOCAL" name="0@localhost" uuid="5a2b7d3f-8c4e-4b02-ad9f-2e3c4b5d6e7f">
       <driver-ref>redis</driver-ref>
       <synchronize>true</synchronize>
       <imported>true</imported>
-      <remarks>$PROJECT_DIR$/backend/src/main/resources/application.yaml</remarks>
+      <remarks>$PROJECT_DIR$/src/main/resources/application.yaml</remarks>
       <jdbc-driver>jdbc.RedisDriver</jdbc-driver>
       <jdbc-url>jdbc:redis://localhost:6379/0</jdbc-url>
       <working-dir>$ProjectFileDir$</working-dir>

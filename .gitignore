@@ -7,10 +7,11 @@ target/
 .mvn/wrapper/maven-wrapper.properties
 
 # ---- IDE ----
-# .idea 特意进仓库：Maven 模块、前端模块、运行配置、数据源连接都靠它，换机器打开即可用。
-# 个人状态（workspace.xml、dataSources.local.xml 等）由 .idea/.gitignore 单独挡掉。
+# 前后端各自一个 IDEA 工程：backend/.idea + backend/.run，frontend/.idea + frontend/.run。
+# 根目录不再放 .idea；个人状态（workspace.xml、dataSources.local.xml 等）
+# 由各自的 .idea/.gitignore 挡掉。
+# Maven 导入后生成的模块 iml 由 IDEA 自己管理，不进仓库；前端模块 iml 需要共享。
 *.iml
-!agentic-web.iml
 !frontend/frontend.iml
 .vscode/
 out/

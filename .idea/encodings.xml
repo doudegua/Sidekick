@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<project version="4">
-  <component name="Encoding">
-    <!-- 后端源码里有大量中文注释与 UTF-8 字面量，按文件显式声明，避免被平台默认编码改坏 -->
-    <file url="file://$PROJECT_DIR$/backend/src/main/java" charset="UTF-8" />
-    <file url="file://$PROJECT_DIR$/backend/src/main/resources" charset="UTF-8" />
-    <file url="file://$PROJECT_DIR$/frontend/src" charset="UTF-8" />
-  </component>
-</project>

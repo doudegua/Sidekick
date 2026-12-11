@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="SqlDialectMappings">
-    <!-- schema.sql 是 MySQL 方言（ENGINE=InnoDB / utf8mb4），不声明的话 IDEA 会按通用 SQL 高亮报错 -->
     <file url="PROJECT" dialect="MySQL" />
   </component>
 </project>
