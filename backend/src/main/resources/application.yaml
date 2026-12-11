@@ -1,0 +1,114 @@
+# ===========================================================================
+# application.yaml
+#
+# ⚠️ 这个文件会进仓库，所以里面不能有真实密钥。
+#
+# 写法都是 ${环境变量名:默认值}：
+#   环境变量存在   → 用它（部署时走这条）
+#   环境变量不存在 → 用冒号后面的默认值（本地开发走这条）
+#
+# 参考项目的配置里还带着 Kafka / 天气 / 视频 / 抢课几十项，这里全部砍掉，
+# 只留当前真正用得到的：数据源、Redis、RabbitMQ、JWT、邮件、MinIO、监控。
+# agent 链路要用到的配置（DSH_HOME、进程池大小、任务超时）等写那段代码时再加，
+# 加了就在这里写清楚为什么是这个值。
+# ===========================================================================
+server:
+  # 本机 3306/6379/5672/9000 已经跑着原生服务，这里不用 Docker。
+  # 端口留给 8080，参考项目那套保持 8081 的约定在这里不适用（两个项目不会同时跑）。
+  port: ${SERVER_PORT:8080}
+  forward-headers-strategy: NATIVE
+
+# ---------------------------------------------------------------------------
+# 访客演示模式
+#
+# 前端登录页的「访客体验」调的是正常的 /api/auth/login，不新增免密接口；
+# 后端只负责在演示期间关掉"需要发邮件"的两个入口（ask-code / register）。
+#
+# 两个开关的关系：
+#   enabled=true  + registration-enabled=true   本地开发默认：注册照常
+#   enabled=true  + registration-enabled=false   公网演示：按钮在，注册/验证码关闭
+#   enabled=false + registration-enabled=任意    演示模式整个关掉，恢复普通站点
+#
+# 为什么两个都要：只关 register 的话，陌生人仍能把 SMTP 当免费发信通道刷
+# （ask-code 是注册的前置步骤）；而 reset 类型的验证码也一起关，
+# 因为演示站没有需要在线重置密码的普通用户。
+# ---------------------------------------------------------------------------
+app:
+  demo:
+    enabled: ${DEMO_ENABLED:true}
+    registration-enabled: ${DEMO_REGISTRATION_ENABLED:true}
+
+spring:
+  jackson:
+    time-zone: Asia/Shanghai
+  sql:
+    init:
+      # always：每次启动都重放 schema.sql。
+      # ⚠️ 所以 schema.sql 里只能放幂等语句（CREATE TABLE IF NOT EXISTS）。
+      #    ALTER 写进去，第二次启动就会 Duplicate column name 且应用起不来 —— 这个坑踩过。
+      mode: always
+      schema-locations: classpath:db/schema.sql
+  mail:
+    host: smtp.163.com
+    # 端口必须显式写 465（SSL）：不写走默认 25，云厂商普遍封禁出方向 25，
+    # 症状是发信全部超时，报错看起来像"邮件服务坏了"。
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:emailverify114514@163.com}
+    # 163 的 SMTP 授权码（不是登录密码）。默认留空：没有它应用照样启动，
+    # 只有"发验证码"这个功能失败，不会连带别的功能起不来。
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          ssl:
+            enable: true
+          # 默认是无限等待，网络有问题时消费线程会一直挂着。
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
+  rabbitmq:
+    addresses: ${RABBITMQ_HOST:localhost}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+  data:
+    redis:
+      # Boot 3 的前缀是 spring.data.redis.*；写成旧的 spring.redis.* 不报错，
+      # 只会静默连到 localhost:6379，容器里就是连到容器自己。
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  security:
+    jwt:
+      # ⚠️ 默认值只适合本地。拿到它的人可以伪造任意用户的 token，
+      #    部署时必须用 JWT_KEY 覆盖成随机串。
+      key: ${JWT_KEY:666666}
+      expire: 7
+  datasource:
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:agentic_web}
+
+minio:
+  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  access-key: ${MINIO_ACCESS_KEY:minioadmin}
+  secret-key: ${MINIO_SECRET_KEY:minioadmin}
+  bucket: ${MINIO_BUCKET:agentic-web}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  health:
+    mail:
+      # 默认关掉邮箱健康检查。没有 MAIL_PASSWORD 时它每 5 秒连一次 smtp.163.com，
+      # 认证/SSL 失败会把整体 /actuator/health 拖成 DOWN，误导读监控的人；
+      # 而且它会让健康检查多花几秒。要一个"邮件是否可用"的独立探针，
+      # 用 /actuator/health/mail 单独看就行，别让邮件拖累整体健康结论。
+      enabled: ${MAIL_HEALTH_ENABLED:false}
+  metrics:
+    tags:
+      application: agentic-web
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

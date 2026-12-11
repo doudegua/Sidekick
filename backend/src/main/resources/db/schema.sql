@@ -1,0 +1,79 @@
+-- ===========================================================================
+-- schema.sql —— 每次应用启动都会执行（application.yaml 里 spring.sql.init.mode=always）
+--
+-- ⚠️ 所以这个文件里只能放幂等的语句。
+--    CREATE TABLE IF NOT EXISTS 是幂等的，跑一百遍结果一样；
+--    ALTER TABLE ... ADD COLUMN 不是 —— 第二次跑就报 Duplicate column name，
+--    而 spring.sql.init 默认不吞异常，结果是应用直接起不来。
+--
+-- 增量改动请放到 db/migration/ 下面，手动执行一次，不要加进这个文件。
+-- 想要自动化就上 Flyway / Liquibase，它们各自有版本表来保证只跑一次。
+--
+-- 分界线：
+--   新表   → 写在这个文件里，每次启动自动补建。
+--   改旧表 → 写进 db/migration/，ALTER 不幂等，重放必炸。
+-- ===========================================================================
+
+-- ---------------------------------------------------------------------------
+-- 账号主体。对应 entity/dto/Account.java
+--
+-- 唯一索引不只是"防重"：它是注册时并发抢同一个用户名的最后一道防线。
+-- 应用层"先查有没有再插入"中间有窗口，真正兜底的是这两个索引。
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS db_account (
+    id                INT          NOT NULL AUTO_INCREMENT,
+    username          VARCHAR(255)          DEFAULT NULL,
+    password          VARCHAR(255)          DEFAULT NULL COMMENT 'BCrypt 哈希，不是明文',
+    email             VARCHAR(255)          DEFAULT NULL,
+    role              VARCHAR(255)          DEFAULT NULL,
+    registration_date DATETIME              DEFAULT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY unique_name (username),
+    UNIQUE KEY unique_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='账号';
+
+-- ---------------------------------------------------------------------------
+-- 账号资料。和 db_account 是 1:1，用同一个 id 关联（不单开关联列）：
+--   db_account_details.id == db_account.id
+--
+-- 有意没有外键约束（全项目都没有）。好处是删号/建号顺序自由、灌测试数据方便；
+-- 代价是删 db_account 不会连带删这张，得靠应用层手工级联。
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS db_account_details (
+    id               INT         NOT NULL,
+    -- 实体里 gender 是 primitive int（没有"未设置"状态），所以这列不能留 NULL：
+    -- 一行 gender 为 NULL 的记录会让 MyBatis 构造器映射在拆箱时抛 NPE。
+    -- 注册时写死 0（男），和这里的默认值一致。
+    gender           TINYINT     NOT NULL DEFAULT 0 COMMENT '0男 1女 2直升机（前端三选一）',
+    phone            VARCHAR(255)         DEFAULT NULL,
+    qq               VARCHAR(255)         DEFAULT NULL,
+    wx               VARCHAR(255)         DEFAULT NULL COMMENT '实体类没映射它，保留原样',
+    description      VARCHAR(255)         DEFAULT NULL COMMENT '个人简介，纯文本展示',
+    avatar           VARCHAR(255)         DEFAULT NULL COMMENT '存 db_image_storage.image_key，不是 URL',
+    -- 隐私开关。DEFAULT 1 是刻意的：升级那一刻所有老用户的资料在全公开状态，
+    -- 默认 0 会让他们的主页同时变空 —— 那是事故，不是功能。
+    show_gender      TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '是否公开性别',
+    show_phone       TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '是否公开手机号',
+    show_qq          TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '是否公开 QQ',
+    show_description TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '是否公开简介',
+    show_topics      TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '是否公开我发的帖子列表',
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='账号资料与隐私开关';
+
+-- ---------------------------------------------------------------------------
+-- 图片（头像）。对应 entity/dto/ImageStorage.java
+--
+-- image_key 是 UUID，同时是取图 URL /api/image/{key} 里的标识。
+-- content_type 是服务端按文件头判定的类型，不信客户端上传时声明的。
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS db_image_storage (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    uid           INT          NOT NULL                COMMENT '上传者 db_account.id',
+    image_key     VARCHAR(64)  NOT NULL                COMMENT 'UUID，同时是取图 URL 里的标识',
+    original_name VARCHAR(255) NOT NULL DEFAULT ''     COMMENT '用户上传时的原始文件名',
+    content_type  VARCHAR(64)  NOT NULL                COMMENT '服务端按文件头判定的类型，不信客户端',
+    size          INT          NOT NULL                COMMENT '字节数',
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '上传时间',
+    UNIQUE KEY uk_image_key (image_key),
+    KEY idx_uid_created (uid, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='图片存储';

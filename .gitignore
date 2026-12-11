@@ -1,0 +1,31 @@
+# ---- Java / Maven ----
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.properties
+
+# ---- IDE ----
+.idea/
+*.iml
+.vscode/
+
+# ---- 本机密钥与配置 ----
+.env
+.env.local
+secrets/
+
+# ---- agent 运行时的私有产物 ----
+# DSH 的 session 日志、agent 工作区里的临时文件不进仓库
+agent/sessions/
+agent/**/.dsh/
+
+# ---- 前端 ----
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# ---- 调研笔记（参考项目就是这么做的：调研不进仓库）----
+notes/
