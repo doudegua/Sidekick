@@ -1,5 +1,6 @@
 package net.doudegua.agent;
 
+import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
@@ -10,7 +11,11 @@ import java.time.Duration;
  * 路径全部可配，默认值按"在 backend/ 下用 mvn spring-boot:run 启动"来算
  * （{@code user.dir} 是 backend/，{@code agent/} 在它的上一级）。
  * 换启动方式时用环境变量覆盖，不要改代码。
+ * <p>
+ * 用 Lombok 而不是手写 setter：Spring Boot 的配置绑定认的是标准 JavaBean setter，
+ * Lombok 生成的和手写的一模一样，没有必要为了省一个依赖把类撑到两百行。
  */
+@Data
 @ConfigurationProperties(prefix = "agent.dsh")
 public class AgentDshProperties {
 
@@ -41,8 +46,19 @@ public class AgentDshProperties {
     /** 系统提示词文件，内容通过 DSH_SYSTEM_PROMPT 传给子进程。 */
     private String systemPromptFile;
 
-    /** DeepSeek API Key。空字符串表示不注入，交给子进程自己报缺凭据。 */
+    /**
+     * DeepSeek API Key。空字符串表示继续看 {@link #apiKeyFile}。
+     * <p>
+     * 优先用环境变量注入（部署），本地开发回退读文件。
+     */
     private String apiKey = "";
+
+    /**
+     * 存放 key 的文件（默认 agent/.env），只在 {@link #apiKey} 为空时读取。
+     * <p>
+     * 目的是让 IDEA 里直接点运行也能跑，不必先配环境变量；文件本身被 gitignore 挡住。
+     */
+    private String apiKeyFile;
 
     private String provider = "deepseek-official";
     private String model = "deepseek-flash";
@@ -52,100 +68,4 @@ public class AgentDshProperties {
 
     /** 单个任务的等待上限。到点直接杀进程：协议没有 cancel。 */
     private Duration taskTimeout = Duration.ofSeconds(120);
-
-    public String getNodeBin() {
-        return nodeBin;
-    }
-
-    public void setNodeBin(String nodeBin) {
-        this.nodeBin = nodeBin;
-    }
-
-    public String getRoot() {
-        return root;
-    }
-
-    public void setRoot(String root) {
-        this.root = root;
-    }
-
-    public String getEntry() {
-        return entry;
-    }
-
-    public void setEntry(String entry) {
-        this.entry = entry;
-    }
-
-    public String getHome() {
-        return home;
-    }
-
-    public void setHome(String home) {
-        this.home = home;
-    }
-
-    public String getPatch() {
-        return patch;
-    }
-
-    public void setPatch(String patch) {
-        this.patch = patch;
-    }
-
-    public String getWorkspace() {
-        return workspace;
-    }
-
-    public void setWorkspace(String workspace) {
-        this.workspace = workspace;
-    }
-
-    public String getSystemPromptFile() {
-        return systemPromptFile;
-    }
-
-    public void setSystemPromptFile(String systemPromptFile) {
-        this.systemPromptFile = systemPromptFile;
-    }
-
-    public String getApiKey() {
-        return apiKey;
-    }
-
-    public void setApiKey(String apiKey) {
-        this.apiKey = apiKey;
-    }
-
-    public String getProvider() {
-        return provider;
-    }
-
-    public void setProvider(String provider) {
-        this.provider = provider;
-    }
-
-    public String getModel() {
-        return model;
-    }
-
-    public void setModel(String model) {
-        this.model = model;
-    }
-
-    public Duration getStartupTimeout() {
-        return startupTimeout;
-    }
-
-    public void setStartupTimeout(Duration startupTimeout) {
-        this.startupTimeout = startupTimeout;
-    }
-
-    public Duration getTaskTimeout() {
-        return taskTimeout;
-    }
-
-    public void setTaskTimeout(Duration taskTimeout) {
-        this.taskTimeout = taskTimeout;
-    }
 }

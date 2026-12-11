@@ -1,4 +1,6 @@
 node_modules/
+# 本机密钥
+.env
 # DSH_HOME：profile 自动生成、session JSONL 都在这里，属于运行产物
 home/
 # agent 的工作目录：能改的文件都在这，内容不进仓库

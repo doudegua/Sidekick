@@ -77,3 +77,29 @@ CREATE TABLE IF NOT EXISTS db_image_storage (
     UNIQUE KEY uk_image_key (image_key),
     KEY idx_uid_created (uid, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='图片存储';
+
+-- ---------------------------------------------------------------------------
+-- agent 任务。对应 entity/dto/AgentTask.java
+--
+-- session_id 是业务任务与 DSH 会话的映射：一任务一会话，由应用生成后固定下来。
+-- DSH 那边未知 sessionId 会惰性建会话，所以这里不需要"先建会话"的步骤。
+--
+-- status 是状态机的唯一真相，取值见 AgentTaskStatus。
+-- 接 RabbitMQ 之后，PENDING -> RUNNING 的迁移会移到 worker 里，表结构不用变。
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS db_agent_task (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    user_id       INT          NOT NULL                COMMENT '发起人 db_account.id',
+    session_id    VARCHAR(64)  NOT NULL                COMMENT 'DSH session id；一任务一会话',
+    prompt        TEXT         NOT NULL                COMMENT '提交给 agent 的任务内容',
+    status        VARCHAR(16)  NOT NULL                COMMENT 'PENDING/RUNNING/SUCCESS/FAILED/TIMEOUT/ERROR',
+    result        MEDIUMTEXT            DEFAULT NULL   COMMENT '最终回复文本',
+    error_code    VARCHAR(64)           DEFAULT NULL   COMMENT '失败时的错误码，例如 MISSING_CREDENTIAL',
+    error_message VARCHAR(1024)         DEFAULT NULL   COMMENT '失败原因，给日志和前端看',
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    started_at    DATETIME              DEFAULT NULL   COMMENT 'worker 开始执行的时间',
+    finished_at   DATETIME              DEFAULT NULL   COMMENT '终态写入的时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_session (session_id),
+    KEY idx_user_created (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='agent 任务';

@@ -99,8 +99,13 @@ public final class DshProcess implements AutoCloseable {
         if (cfg.getApiKey() != null && !cfg.getApiKey().isBlank()) {
             env.put("DEEPSEEK_API_KEY", cfg.getApiKey().trim());
         } else {
-            // 显式摘掉，避免"父进程碰巧有这个变量"导致测试结果不可控。
-            env.remove("DEEPSEEK_API_KEY");
+            String fromFile = readApiKeyFile(cfg.getApiKeyFile());
+            if (fromFile != null) {
+                env.put("DEEPSEEK_API_KEY", fromFile);
+            } else {
+                // 显式摘掉，避免"父进程碰巧有这个变量"导致测试结果不可控。
+                env.remove("DEEPSEEK_API_KEY");
+            }
         }
 
         Path promptFile = cfg.getSystemPromptFile() == null
@@ -113,6 +118,41 @@ public final class DshProcess implements AutoCloseable {
         }
 
         return new DshProcess(pb.start());
+    }
+
+    /**
+     * 从 .env 文件里取 DEEPSEEK_API_KEY。
+     * <p>
+     * 只认 {@code KEY=VALUE} 或直接一行的裸值；不引入 dotenv 依赖，格式够用就行。
+     * 读不到就返回 null，让子进程自己报缺凭据。
+     */
+    private static String readApiKeyFile(String path) {
+        if (path == null || path.isBlank()) {
+            return null;
+        }
+        Path file = Path.of(path).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(file)) {
+            return null;
+        }
+        try {
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                String text = line.trim();
+                if (text.isEmpty() || text.startsWith("#")) {
+                    continue;
+                }
+                int eq = text.indexOf('=');
+                String key = (eq < 0 ? text : text.substring(0, eq)).trim();
+                String value = eq < 0 ? "" : text.substring(eq + 1).trim();
+                if (("DEEPSEEK_API_KEY".equals(key) || "apiKey".equals(key) || "api-key".equals(key))
+                        && !value.isEmpty()) {
+                    return value;
+                }
+            }
+        } catch (IOException e) {
+            // 读失败等同于没有 key：子进程会给出明确错误
+            return null;
+        }
+        return null;
     }
 
     /** 发一个请求并等响应；超时或进程已退出都会抛异常。 */

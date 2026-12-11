@@ -116,6 +116,8 @@ agent:
     workspace: ${AGENT_DSH_WORKSPACE:${agent.dsh.root}/workspace}
     system-prompt-file: ${AGENT_DSH_PROMPT_FILE:${agent.dsh.root}/prompts/system.md}
     api-key: ${DEEPSEEK_API_KEY:}
+    # 进程环境里没有 key 时回退读这个文件（被 gitignore 挡住），IDEA 里直接点运行也能用
+    api-key-file: ${AGENT_DSH_API_KEY_FILE:${agent.dsh.root}/.env}
     provider: deepseek-official
     model: deepseek-flash
     startup-timeout: 30s
