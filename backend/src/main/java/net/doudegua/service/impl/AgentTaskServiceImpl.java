@@ -3,6 +3,7 @@ package net.doudegua.service.impl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import net.doudegua.agent.AgentBudgetService;
 import net.doudegua.agent.AgentEvent;
 import net.doudegua.agent.AgentEventPublisher;
 import net.doudegua.agent.AgentMqConst;
@@ -55,8 +56,14 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     @Resource
     AgentEventPublisher agentEventPublisher;
 
+    @Resource
+    AgentBudgetService agentBudgetService;
+
     @Override
     public AgentTask submit(int userId, String prompt) {
+        // 提交前先过成本闸门：频率 + 当日 token 预算。不满足直接 429，不花 token。
+        agentBudgetService.assertCanSubmit(userId);
+
         AgentTask task = new AgentTask();
         task.setUserId(userId);
         // sessionId 在入库前就定下来，它同时是 DSH 那边的会话 id。
@@ -109,6 +116,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                     System.currentTimeMillis() - start);
             writeTerminal(taskId, toTaskStatus(result.status()), result.text(),
                     result.errorCode(), result.error());
+            agentBudgetService.record(task.getUserId(), result.usage());
             publishEnd(taskId, result);
         } catch (RuntimeException e) {
             // 不能让异常冒到监听器：消息会重试，但任务已经被 claim 成 RUNNING，

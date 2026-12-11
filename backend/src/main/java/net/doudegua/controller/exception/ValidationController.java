@@ -4,6 +4,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ValidationException;
 import lombok.extern.slf4j.Slf4j;
+import net.doudegua.agent.AgentQuotaExceededException;
 import net.doudegua.entity.RestBean;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.BindException;
@@ -121,6 +122,15 @@ public class ValidationController {
     public ResponseEntity<RestBean<Void>> handleResponseStatus(ResponseStatusException e) {
         return ResponseEntity.status(e.getStatusCode())
                 .body(RestBean.failure(e.getStatusCode().value(), e.getReason()));
+    }
+
+    /**
+     * 额度/频率超限：429 和业务 body 一起给。前端要据此提示"稍后再试/明天再试"，
+     * 不能混进 500 的"服务器内部错误"。
+     */
+    @ExceptionHandler(AgentQuotaExceededException.class)
+    public ResponseEntity<RestBean<Void>> handleQuota(AgentQuotaExceededException e) {
+        return ResponseEntity.status(429).body(RestBean.failure(429, e.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)

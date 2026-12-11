@@ -126,6 +126,11 @@ agent:
     model: deepseek-flash
     startup-timeout: 30s
     task-timeout: 120s
+  # 成本闸门：每人每日 token 预算 + 提交最小间隔，计数在 Redis
+  budget:
+    daily-tokens: ${AGENT_DAILY_TOKENS:200000}
+    task-min-interval-seconds: ${AGENT_TASK_MIN_INTERVAL_SECONDS:2}
+    counter-ttl-days: 2
 
 management:
   endpoints:

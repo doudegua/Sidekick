@@ -1,6 +1,8 @@
 package net.doudegua.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -40,6 +42,8 @@ import java.util.function.Consumer;
  * {@link DshAgentRunner} 里。
  */
 public final class DshProcess implements AutoCloseable {
+
+    private static final Logger log = LoggerFactory.getLogger(DshProcess.class);
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     /** stderr 只留最后这么多字符，够排错又不至于把内存吃满。 */
@@ -109,11 +113,14 @@ public final class DshProcess implements AutoCloseable {
 
         if (cfg.getApiKey() != null && !cfg.getApiKey().isBlank()) {
             env.put("DEEPSEEK_API_KEY", cfg.getApiKey().trim());
+            log.debug("dsh 启动: key 来自配置(via env), 长度={}", cfg.getApiKey().trim().length());
         } else {
             String fromFile = readApiKeyFile(cfg.getApiKeyFile());
             if (fromFile != null) {
                 env.put("DEEPSEEK_API_KEY", fromFile);
+                log.debug("dsh 启动: key 来自文件 {} 长度={}", cfg.getApiKeyFile(), fromFile.length());
             } else {
+                log.warn("dsh 启动: 没有可用 API key, apiKeyFile={}", cfg.getApiKeyFile());
                 // 显式摘掉，避免"父进程碰巧有这个变量"导致测试结果不可控。
                 env.remove("DEEPSEEK_API_KEY");
             }

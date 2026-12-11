@@ -64,11 +64,13 @@ public class DshAgentRunner {
         try (DshProcess dsh = DshProcess.start(config)) {
             CompletableFuture<AgentRunResult> finished = new CompletableFuture<>();
             AtomicReference<String> lastAssistantText = new AtomicReference<>("");
+            AtomicReference<AgentTokenUsage> usage = new AtomicReference<>(AgentTokenUsage.ZERO);
 
             // 进程退出时立刻让等待方失败，而不是干等到任务超时
             dsh.onClosed(() -> finished.completeExceptionally(
                     new IOException("dsh 子进程提前退出。stderr: " + dsh.stderrTail())));
-            dsh.onNotification(frame -> onNotification(frame, sessionId, finished, lastAssistantText, start, observer));
+            dsh.onNotification(frame -> onNotification(frame, sessionId, finished, lastAssistantText,
+                    usage, start, observer));
 
             JsonNode init = dsh.request("initialize", initializeParams(), config.getStartupTimeout());
             log.info("dsh initialize 完成: {} session={}", init.path("serverInfo").path("name").asText(), sessionId);
@@ -126,6 +128,7 @@ public class DshAgentRunner {
     private void onNotification(JsonNode frame, String sessionId,
                                 CompletableFuture<AgentRunResult> finished,
                                 AtomicReference<String> lastAssistantText,
+                                AtomicReference<AgentTokenUsage> usage,
                                 long start,
                                 Consumer<AgentEvent> observer) {
         String method = frame.path("method").asText("");
@@ -136,7 +139,7 @@ public class DshAgentRunner {
             boolean sameSession = sessionId.equals(params.path("sessionId").asText());
             if (idle && sameSession && !finished.isDone()) {
                 // 兜底：理论上 turn/end 会先到；万一没到，idle 说明这一轮已经不再运行
-                finished.complete(AgentRunResult.success(lastAssistantText.get(), elapsedMs(start)));
+                finished.complete(AgentRunResult.success(lastAssistantText.get(), elapsedMs(start), usage.get()));
             }
             return;
         }
@@ -165,6 +168,7 @@ public class DshAgentRunner {
             case "assistant/message" -> {
                 String text = extractText(event);
                 lastAssistantText.set(text);
+                accumulateUsage(data.path("usage"), usage);
                 emit(observer, "assistant/message", Map.of("text", text));
             }
             case "turn/end" -> {
@@ -172,13 +176,13 @@ public class DshAgentRunner {
                 String kind = reason.path("kind").asText("");
                 emit(observer, "turn/end", Map.of("kind", kind));
                 if ("completed".equals(kind)) {
-                    finished.complete(AgentRunResult.success(lastAssistantText.get(), elapsedMs(start)));
+                    finished.complete(AgentRunResult.success(lastAssistantText.get(), elapsedMs(start), usage.get()));
                 } else {
                     JsonNode error = reason.path("error");
                     finished.complete(AgentRunResult.failed(
                             error.path("code").asText("TURN_" + kind.toUpperCase()),
                             error.path("message").asText("这一轮以 " + kind + " 结束"),
-                            elapsedMs(start)));
+                            elapsedMs(start), usage.get()));
                 }
             }
             default -> {
@@ -186,6 +190,19 @@ public class DshAgentRunner {
                 // 后面做 SSE 流式输出时在这里接
             }
         }
+    }
+
+    /** DSH 的 usage 字段累加到本轮总量；字段缺失就当 0 */
+    private static void accumulateUsage(JsonNode usage, AtomicReference<AgentTokenUsage> total) {
+        if (usage == null || !usage.isObject()) {
+            return;
+        }
+        total.set(total.get().plus(new AgentTokenUsage(
+                usage.path("inputTokens").asInt(0),
+                usage.path("outputTokens").asInt(0),
+                usage.path("cacheReadTokens").asInt(0),
+                usage.path("cacheWriteTokens").asInt(0),
+                usage.path("totalTokens").asInt(0))));
     }
 
     private static void emit(Consumer<AgentEvent> observer, String type, Map<String, Object> payload) {
