@@ -1,0 +1,21 @@
+{
+  "name": "agentic-web-agent",
+  "private": true,
+  "description": "DSH agent 运行时：锁定版本与项目 patch。依赖只装一次，运行时不联网装包。",
+  "packageManager": "pnpm@10.34.5",
+  "engines": {
+    "node": ">=24.9.0"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.2-rc.5"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "node-addon-require-builtin",
+      "koffi",
+      "node-pty",
+      "protobufjs",
+      "@deepseek-ai/dsh-subprocess-local"
+    ]
+  }
+}

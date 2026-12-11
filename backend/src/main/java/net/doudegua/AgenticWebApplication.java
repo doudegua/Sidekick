@@ -2,6 +2,7 @@ package net.doudegua;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
  * 启动类。
@@ -11,6 +12,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * 等有第一个真正需要定时跑的组件（任务超时回收、会话清理）再加，
  * 免得现在留一个空转的调度线程池。
  */
+@ConfigurationPropertiesScan
 @SpringBootApplication
 public class AgenticWebApplication {
 

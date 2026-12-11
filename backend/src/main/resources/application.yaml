@@ -94,6 +94,33 @@ minio:
   secret-key: ${MINIO_SECRET_KEY:minioadmin}
   bucket: ${MINIO_BUCKET:agentic-web}
 
+# ---------------------------------------------------------------------------
+# agent 运行时（DSH 子进程）
+#
+# 依赖不进仓库：agent/node_modules 由 `cd agent && pnpm install` 装一次，
+# 本机或镜像构建期完成。运行期不装包、不联网解析依赖。
+#
+# 路径默认按"在 backend/ 下用 mvn spring-boot:run 启动"来算
+# （user.dir=backend/，agent/ 在上一级）。换启动方式时用 AGENT_DSH_* 覆盖。
+#
+# ⚠️ node-bin 必须 >= 24.9：DSH CLI 用了 import.meta.main，
+#    低版本 Node 下它会静默不执行、退出码 0、没有任何输出。
+# ---------------------------------------------------------------------------
+agent:
+  dsh:
+    root: ${AGENT_DSH_ROOT:${user.dir}/../agent}
+    node-bin: ${AGENT_DSH_NODE_BIN:${user.home}/.nvm/versions/node/v24.24.0/bin/node}
+    entry: ${AGENT_DSH_ENTRY:${agent.dsh.root}/node_modules/@deepseek-ai/dsh/lib/bin.js}
+    home: ${AGENT_DSH_HOME:${agent.dsh.root}/home}
+    patch: ${AGENT_DSH_PATCH:${agent.dsh.root}/cordis.patch.yml}
+    workspace: ${AGENT_DSH_WORKSPACE:${agent.dsh.root}/workspace}
+    system-prompt-file: ${AGENT_DSH_PROMPT_FILE:${agent.dsh.root}/prompts/system.md}
+    api-key: ${DEEPSEEK_API_KEY:}
+    provider: deepseek-official
+    model: deepseek-flash
+    startup-timeout: 30s
+    task-timeout: 120s
+
 management:
   endpoints:
     web:

@@ -8,8 +8,8 @@ target/
 
 # ---- IDE ----
 # 前后端各自一个 IDEA 工程：backend/.idea + backend/.run，frontend/.idea + frontend/.run。
-# 根目录不再放 .idea；个人状态（workspace.xml、dataSources.local.xml 等）
-# 由各自的 .idea/.gitignore 挡掉。
+# 根目录不再作为 IDEA 工程；如果 IDEA 在根目录自动生成了 .idea，那是个人状态，忽略掉。
+/.idea/
 # Maven 导入后生成的模块 iml 由 IDEA 自己管理，不进仓库；前端模块 iml 需要共享。
 *.iml
 !frontend/frontend.iml

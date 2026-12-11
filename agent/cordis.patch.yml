@@ -1,0 +1,10 @@
+# 项目自己的 patch 层。
+#
+# 叠加顺序（从下到上）：
+#   bundle 层  →  $DSH_HOME/profiles/<name>/cordis.patch.yml  →  $DSH_HOME/cordis.patch.yml  →  这个文件（--patch 传入）
+#
+# 约定：
+#   - 所有项目定制写在这一层（MCP client 条目、system prompt、sandbox 参数等），
+#     不手改 $DSH_HOME 里由 DSH 自动生成的 profile 目录，那部分是可丢弃的。
+#   - 目前还没有需要插入的插件，保持空数组；加内容时在这里追加条目。
+[]
