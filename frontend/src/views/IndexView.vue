@@ -4,7 +4,7 @@ import BrandLogo from "@/components/BrandLogo.vue";
 import router from "@/router/index.js";
 import {useStore} from "@/store";
 import {useRoute} from "vue-router";
-import {ChatDotRound, Moon, Odometer, Sunny, Unlock} from "@element-plus/icons-vue";
+import {ChatDotRound, Moon, Odometer, Sunny, TrendCharts, Unlock} from "@element-plus/icons-vue";
 import {defaultAvatar} from "@/constants/index.js";
 import {useDark} from "@vueuse/core";
 
@@ -80,6 +80,12 @@ function userLogout() {
                 <template #title>
                   <el-icon><ChatDotRound/></el-icon>
                   <span><b>任务台</b></span>
+                </template>
+              </el-menu-item>
+              <el-menu-item index="/index/sales">
+                <template #title>
+                  <el-icon><TrendCharts/></el-icon>
+                  <span><b>经营看板</b></span>
                 </template>
               </el-menu-item>
             </el-menu>
