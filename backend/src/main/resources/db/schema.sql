@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS db_image_storage (
 CREATE TABLE IF NOT EXISTS db_agent_task (
     id            BIGINT       NOT NULL AUTO_INCREMENT,
     user_id       INT          NOT NULL                COMMENT '发起人 db_account.id',
+    preset        VARCHAR(32)  NOT NULL DEFAULT 'customer' COMMENT '数字员工预设',
     session_id    VARCHAR(64)  NOT NULL                COMMENT 'DSH session id；一任务一会话',
     prompt        TEXT         NOT NULL                COMMENT '提交给 agent 的任务内容',
     status        VARCHAR(16)  NOT NULL                COMMENT 'PENDING/RUNNING/SUCCESS/FAILED/TIMEOUT/ERROR',
@@ -169,3 +170,20 @@ CREATE TABLE IF NOT EXISTS db_knowledge_article (
     PRIMARY KEY (id),
     KEY idx_category (category)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='知识库文章';
+
+
+-- ---------------------------------------------------------------------------
+-- agent 建议动作的落地记录。数字员工的输出里带"建议动作"，
+-- 坐席点一下按钮就写一条，既形成待办，也是之后做效果归因的日志基础。
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS db_agent_action (
+    id         BIGINT       NOT NULL AUTO_INCREMENT,
+    task_id    BIGINT       NOT NULL COMMENT '来源任务 db_agent_task.id',
+    user_id    INT          NOT NULL COMMENT '操作人 db_account.id',
+    type       VARCHAR(32)  NOT NULL COMMENT 'follow_up/copy_reply/research/other',
+    payload    VARCHAR(2000)         DEFAULT NULL COMMENT '动作内容，JSON 字符串',
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_task (task_id),
+    KEY idx_user_created (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='agent 建议动作记录';

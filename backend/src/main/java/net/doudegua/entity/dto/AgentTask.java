@@ -23,6 +23,9 @@ public class AgentTask {
     /** 发起人 db_account.id，查任务时用来做归属校验 */
     Integer userId;
 
+    /** 数字员工预设 id（customer/operations），见 AgentPreset */
+    String preset;
+
     /** DSH session id，提交时生成 */
     String sessionId;
 

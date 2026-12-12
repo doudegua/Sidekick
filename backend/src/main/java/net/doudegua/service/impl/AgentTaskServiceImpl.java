@@ -8,6 +8,7 @@ import net.doudegua.agent.AgentEvent;
 import net.doudegua.agent.AgentEventPublisher;
 import net.doudegua.agent.AgentPoolProperties;
 import net.doudegua.agent.AgentMqConst;
+import net.doudegua.agent.AgentPreset;
 import net.doudegua.agent.AgentRunResult;
 import net.doudegua.agent.AgentTaskMessage;
 import net.doudegua.agent.DshAgentRunner;
@@ -68,12 +69,16 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     AgentBudgetService agentBudgetService;
 
     @Override
-    public AgentTask submit(int userId, String prompt) {
+    public AgentTask submit(int userId, String prompt, String presetId) {
         // 提交前先过成本闸门：频率 + 当日 token 预算。不满足直接 429，不花 token。
         agentBudgetService.assertCanSubmit(userId);
 
+        AgentPreset preset = AgentPreset.from(presetId);
         AgentTask task = new AgentTask();
         task.setUserId(userId);
+        // 库里存用户原话和预设 id，岗位指令在消费端拼——展示层看到的是用户问的，
+        // 执行时再套上岗位提示词和输出契约
+        task.setPreset(preset.id());
         // sessionId 在入库前就定下来，它同时是 DSH 那边的会话 id。
         // 必须全局唯一：同名 session 在 DSH 里已存在时，prompt 会被直接拒绝，
         // 要复用只能走 session/resume（见 DshProcess 的注释）。
@@ -115,14 +120,15 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         }
 
         long start = System.currentTimeMillis();
+        String effectivePrompt = AgentPreset.from(task.getPreset()).composePrompt(task.getPrompt());
         agentEventPublisher.publish(taskId, AgentEvent.of("task/start", Map.of(
-                "taskId", taskId, "sessionId", task.getSessionId())));
+                "taskId", taskId, "sessionId", task.getSessionId(), "preset", task.getPreset())));
         try {
             // 默认走 worker 池（多会话共享进程），可以按配置切回一任务一进程做对照/回滚
             AgentRunResult result = agentPoolProperties.isEnabled()
-                    ? dshWorkerPool.run(task.getSessionId(), task.getPrompt(),
+                    ? dshWorkerPool.run(task.getSessionId(), effectivePrompt,
                             event -> agentEventPublisher.publish(taskId, event))
-                    : dshAgentRunner.run(task.getSessionId(), task.getPrompt(),
+                    : dshAgentRunner.run(task.getSessionId(), effectivePrompt,
                             event -> agentEventPublisher.publish(taskId, event));
             log.info("agent 任务结束: id={} status={} 耗时={}ms", taskId, result.status(),
                     System.currentTimeMillis() - start);

@@ -15,6 +15,7 @@ import java.util.Date;
 public class AgentTaskVo {
 
     Long id;
+    String preset;
     String prompt;
     AgentTaskStatus status;
     String result;
@@ -26,6 +27,7 @@ public class AgentTaskVo {
 
     public AgentTaskVo(AgentTask task) {
         this.id = task.getId();
+        this.preset = task.getPreset();
         this.prompt = task.getPrompt();
         this.status = task.getStatus();
         this.result = task.getResult();

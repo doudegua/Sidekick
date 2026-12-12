@@ -9,7 +9,7 @@ public interface AgentTaskService {
      *
      * @return 已入库的任务（id 可用）；执行结果稍后通过 {@link #find} 查
      */
-    AgentTask submit(int userId, String prompt);
+    AgentTask submit(int userId, String prompt, String preset);
 
     /**
      * 消费一条任务消息：抢占 -> 跑 DSH -> 写终态。

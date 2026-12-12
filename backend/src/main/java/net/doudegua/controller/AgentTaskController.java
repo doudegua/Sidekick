@@ -58,7 +58,7 @@ public class AgentTaskController {
     @PostMapping
     public RestBean<Long> submit(@RequestAttribute(Const.ATTR_USER_ID) int userId,
                                  @RequestBody @Valid CreateAgentTaskVo vo) {
-        AgentTask task = agentTaskService.submit(userId, vo.getPrompt());
+        AgentTask task = agentTaskService.submit(userId, vo.getPrompt(), vo.getPreset());
         return RestBean.success(task.getId());
     }
 
