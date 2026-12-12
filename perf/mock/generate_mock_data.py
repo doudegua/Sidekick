@@ -33,6 +33,8 @@ PRODUCTS = [
     ("双肩包", 459), ("机械键盘", 599), ("护眼台灯", 259), ("空气炸锅", 499),
     ("电动牙刷", 199), ("充电宝", 159), ("瑜伽垫", 89), ("咖啡豆礼盒", 168),
 ]
+CHANNELS = ["淘宝", "京东", "抖音", "小程序"]
+CHANNEL_WEIGHTS = [40, 25, 20, 15]
 TICKET_TYPES = ["咨询", "物流", "售后", "投诉"]
 TICKET_STATUS = ["OPEN", "PROCESSING", "RESOLVED", "CLOSED"]
 TICKET_TEMPLATES = {
@@ -94,6 +96,8 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "mock-data.sql"))
     parser.add_argument("--execute", action="store_true", help="生成后直接导入本地 MySQL")
+    parser.add_argument("--recreate", action="store_true",
+                        help="先 DROP 这五张 mock 表再按 schema 重建（改表结构时用）")
     parser.add_argument("--database", default="agentic_web")
     args = parser.parse_args()
 
@@ -133,8 +137,9 @@ def main():
             ["PAID", "SHIPPED", "REFUNDING", "REFUNDED", "CLOSED"],
             weights=[35, 40, 8, 7, 10])[0]
         order_no_seq += 1
+        channel = rng.choices(CHANNELS, weights=CHANNEL_WEIGHTS)[0]
         orders.append((cid, f"O{order_no_seq}", product, round(price * rng.uniform(0.8, 1.2), 2),
-                       status, random_time(rng, 365)))
+                       status, channel, random_time(rng, 365)))
 
     print(f"生成工单 {args.tickets} 条...")
     tickets = []
@@ -175,8 +180,8 @@ def main():
                       ["id", "name", "phone", "city", "level", "vip", "total_spend",
                        "last_active_at", "created_at"], customers)
         write_batches(handle, "db_customer_order",
-                      ["customer_id", "order_no", "product_name", "amount", "status", "created_at"],
-                      orders)
+                      ["customer_id", "order_no", "product_name", "amount", "status", "channel",
+                       "created_at"], orders)
         write_batches(handle, "db_service_ticket",
                       ["customer_id", "order_id", "type", "status", "priority", "content",
                        "assignee", "created_at", "updated_at"], tickets)
@@ -190,6 +195,13 @@ def main():
         ddl = next((path for path in DDL_CANDIDATES if os.path.isfile(path)), None)
         if ddl is None:
             raise SystemExit("找不到 schema.sql，无法建表")
+        if args.recreate:
+            print("重建 mock 表 ...")
+            subprocess.run(
+                ["mysql", "-uroot", "-e",
+                 f"DROP TABLE IF EXISTS {args.database}.db_customer_order, {args.database}.db_service_ticket, "
+                 f"{args.database}.db_knowledge_article, {args.database}.db_customer;"],
+                check=True)
         print(f"执行 schema.sql: {ddl}")
         subprocess.run(["mysql", "-uroot", args.database], stdin=open(ddl, "rb"), check=True)
         print(f"导入数据到 {args.database} ...")

@@ -135,11 +135,13 @@ CREATE TABLE IF NOT EXISTS db_customer_order (
     product_name VARCHAR(128)  NOT NULL,
     amount       DECIMAL(10,2) NOT NULL,
     status       VARCHAR(16)   NOT NULL COMMENT 'PAID/SHIPPED/REFUNDING/REFUNDED/CLOSED',
+    channel      VARCHAR(16)   NOT NULL DEFAULT '淘宝' COMMENT '淘宝/京东/抖音/小程序',
     created_at   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uk_order_no (order_no),
     KEY idx_customer_created (customer_id, created_at),
-    KEY idx_status_created (status, created_at)
+    KEY idx_status_created (status, created_at),
+    KEY idx_channel_created (channel, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客户订单';
 
 CREATE TABLE IF NOT EXISTS db_service_ticket (

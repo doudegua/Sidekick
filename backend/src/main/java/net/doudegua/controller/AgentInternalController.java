@@ -7,6 +7,7 @@ import net.doudegua.entity.vo.response.OrderBriefVo;
 import net.doudegua.entity.vo.response.TicketBriefVo;
 import net.doudegua.service.AgentInternalQueryService;
 import net.doudegua.service.CustomerQueryService;
+import net.doudegua.service.SalesQueryService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,6 +35,9 @@ public class AgentInternalController {
 
     @Resource
     CustomerQueryService customerQueryService;
+
+    @Resource
+    SalesQueryService salesQueryService;
 
     @GetMapping("/users")
     public RestBean<List<Map<String, Object>>> users(@RequestParam("keyword") String keyword,
@@ -67,6 +71,28 @@ public class AgentInternalController {
     @GetMapping("/customer/{id}/tickets")
     public RestBean<List<TicketBriefVo>> customerTickets(@PathVariable("id") long id) {
         return RestBean.success(customerQueryService.getOpenTickets(id));
+    }
+
+    /** 经营看板：按天趋势 + 汇总 */
+    @GetMapping("/sales/summary")
+    public RestBean<Map<String, Object>> salesSummary(
+            @RequestParam(value = "days", defaultValue = "7") int days) {
+        return RestBean.success(salesQueryService.summary(days));
+    }
+
+    /** 经营看板：渠道对比 */
+    @GetMapping("/sales/channels")
+    public RestBean<List<Map<String, Object>>> salesChannels(
+            @RequestParam(value = "days", defaultValue = "7") int days) {
+        return RestBean.success(salesQueryService.channels(days));
+    }
+
+    /** 经营看板：商品榜 */
+    @GetMapping("/sales/top-products")
+    public RestBean<List<Map<String, Object>>> salesTopProducts(
+            @RequestParam(value = "days", defaultValue = "7") int days,
+            @RequestParam(value = "limit", defaultValue = "8") int limit) {
+        return RestBean.success(salesQueryService.topProducts(days, limit));
     }
 
     @GetMapping("/account/{uid}")

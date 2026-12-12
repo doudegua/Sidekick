@@ -142,6 +142,24 @@ public final class McpServer {
                 "查询客户当前未结工单（最多 10 条，按时间倒序，含类型、状态、优先级、内容）。",
                 customerSchema));
 
+        ObjectNode daysSchema = objectSchema();
+        ObjectNode daysProps = daysSchema.putObject("properties");
+        daysProps.set("days", property("integer", "可选，统计最近多少天，默认 7，最大 90"));
+        tools.add(tool("sales_summary",
+                "查询最近 N 天的销售汇总和按天趋势：订单数、GMV、退款金额、客单价。用于回答经营分析问题。",
+                daysSchema));
+        tools.add(tool("channel_compare",
+                "按渠道（淘宝/京东/抖音/小程序）对比最近 N 天的订单数、GMV、客单价、退款金额。",
+                daysSchema));
+
+        ObjectNode topSchema = objectSchema();
+        ObjectNode topProps = topSchema.putObject("properties");
+        topProps.set("days", property("integer", "可选，统计最近多少天，默认 7"));
+        topProps.set("limit", property("integer", "可选，返回前几名，默认 8，最大 20"));
+        tools.add(tool("top_products",
+                "查询最近 N 天 GMV 最高的商品排行（商品名、订单数、GMV）。",
+                topSchema));
+
         return result;
     }
 
@@ -163,6 +181,12 @@ public final class McpServer {
                         + args.path("customerId").asLong(0) + "/orders");
                 case "open_tickets" -> backend.get("/internal/agent/customer/"
                         + args.path("customerId").asLong(0) + "/tickets");
+                case "sales_summary" -> backend.get("/internal/agent/sales/summary?days="
+                        + args.path("days").asInt(7));
+                case "channel_compare" -> backend.get("/internal/agent/sales/channels?days="
+                        + args.path("days").asInt(7));
+                case "top_products" -> backend.get("/internal/agent/sales/top-products?days="
+                        + args.path("days").asInt(7) + "&limit=" + args.path("limit").asInt(8));
                 default -> throw new RpcError(-32602, "unknown tool: " + name);
             };
             return toolResult(text, false);
