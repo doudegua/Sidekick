@@ -113,6 +113,64 @@ public class CustomerQueryService {
                 .orElse(List.of());
     }
 
+    /**
+     * 压测专用：只走数据库，不读也不写缓存，代表"无缓存"基线。
+     * 生产接口不会走这里；压测完看的是同一份数据在三种读路径下的差异。
+     */
+    public CustomerProfileVo benchDbOnly(long customerId) {
+        return Optional.ofNullable(customerMapper.selectById(customerId))
+                .map(CustomerProfileVo::new)
+                .orElse(null);
+    }
+
+    /**
+     * 压测专用：模拟 agent 一次任务常查的"画像 + 最近订单 + 未结工单"组合，
+     * 三条 SQL 直查，不碰缓存。
+     */
+    public java.util.Map<String, Object> benchDbOnlyAll(long customerId) {
+        java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("profile", benchDbOnly(customerId));
+        result.put("orders", loadRecentOrders(customerId));
+        result.put("tickets", loadOpenTickets(customerId));
+        return result;
+    }
+
+    /**
+     * 压测专用：只读 Redis L2，不回源 DB（调用前需要先预热）。
+     */
+    public CustomerProfileVo benchRedisOnly(long customerId) {
+        JavaType type = objectMapper.getTypeFactory().constructType(CustomerProfileVo.class);
+        Optional<CustomerProfileVo> cached = readRedis(customerKey(customerId), type);
+        return cached == null ? null : cached.orElse(null);
+    }
+
+    /**
+     * 压测专用：组合查询的 Redis L2 路径，三个 key 都只读不回源。
+     */
+    public java.util.Map<String, Object> benchRedisOnlyAll(long customerId) {
+        JavaType profileType = objectMapper.getTypeFactory().constructType(CustomerProfileVo.class);
+        JavaType orderType = objectMapper.getTypeFactory().constructCollectionType(List.class, OrderBriefVo.class);
+        JavaType ticketType = objectMapper.getTypeFactory().constructCollectionType(List.class, TicketBriefVo.class);
+        java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("profile", unwrap(readRedis(customerKey(customerId), profileType)));
+        result.put("orders", unwrap(readRedis(orderKey(customerId), orderType)));
+        result.put("tickets", unwrap(readRedis(ticketKey(customerId), ticketType)));
+        return result;
+    }
+
+    /** 压测专用：正常业务路径（L1 + L2）的组合查询 */
+    public java.util.Map<String, Object> benchAll(long customerId) {
+        java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("profile", getCustomerProfile(customerId));
+        result.put("orders", getRecentOrders(customerId));
+        result.put("tickets", getOpenTickets(customerId));
+        return result;
+    }
+
+    private static Object unwrap(Optional<?> cached) {
+        return cached == null || cached.isEmpty() ? null : cached.get();
+    }
+
     /** 写路径统一调用：删掉这个客户相关的三个缓存 key（L1 + L2） */
     public void invalidateCustomer(long customerId) {
         customerL1.invalidate(customerKey(customerId));

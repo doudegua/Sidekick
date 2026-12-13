@@ -76,6 +76,18 @@ socket，所以 agent 在 backend 容器内以 worker 池方式运行。
 镜像构建说明：首次构建会从 npm 下载 agent 依赖，网络慢时耗时较长；后端镜像基于本地已有的
 JDK 21 镜像组装，避免在镜像里 apt 安装 JRE。
 
+## 压测
+
+缓存三条读路径（纯 DB / Redis L2 / L1+L2）用同一套 Zipf 热点流量对比：
+
+```bash
+python3 perf/bench/bench_cache.py --requests 3000 --concurrency 8   --markdown-out perf/bench/RESULTS.md
+```
+
+压测端点 `/internal/bench/customer/{id}?level=db|redis|cache` 只用于演示，服务令牌保护。
+最近一次结果在 [perf/bench/RESULTS.md](perf/bench/RESULTS.md)：热点流量下 L1+L2 吞吐约为
+纯 DB 的 1.7 倍；冷 key 50 并发只回源 3 次（每个资源一次）。
+
 ## 已实现
 
 - 账号/JWT、统一返回与异常、限流

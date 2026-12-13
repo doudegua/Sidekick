@@ -21,7 +21,7 @@ import java.security.MessageDigest;
  * 不是某个用户 —— 用户归属记录在 db_agent_task.user_id 里，由业务侧审计。
  * 所以内部接口用一条固定服务令牌，和用户认证体系完全分开。
  * <p>
- * 只拦 {@code /internal/agent/**}，其它路径原样放行。它是普通 Servlet Filter，
+ * 拦 {@code /internal/agent/**} 与压测用的 {@code /internal/bench/**}，其它路径原样放行。它是普通 Servlet Filter，
  * 排在安全链之前：内部接口在 SecurityConfiguration 里是 permitAll，
  * 鉴权只在这一层做，和用户 JWT 体系互不影响。
  * <p>
@@ -33,14 +33,20 @@ import java.security.MessageDigest;
 public class AgentInternalAuthFilter extends OncePerRequestFilter {
 
     private static final String HEADER = "X-Agent-Token";
-    private static final String PREFIX = "/internal/agent/";
+    private static final String[] PREFIXES = {"/internal/agent/", "/internal/bench/"};
 
     @Value("${agent.dsh.service-token:}")
     private String expectedToken;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith(PREFIX);
+        String uri = request.getRequestURI();
+        for (String prefix : PREFIXES) {
+            if (uri.startsWith(prefix)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
