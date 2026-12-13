@@ -160,6 +160,38 @@ public final class McpServer {
                 "查询最近 N 天 GMV 最高的商品排行（商品名、订单数、GMV）。",
                 topSchema));
 
+        ObjectNode knowledgeSchema = objectSchema();
+        ObjectNode knowledgeProps = knowledgeSchema.putObject("properties");
+        knowledgeProps.set("query", property("string", "要检索的关键词，比如'七天无理由'、'退款政策'"));
+        knowledgeProps.set("limit", property("integer", "可选，返回条数，默认 5"));
+        knowledgeSchema.putArray("required").add("query");
+        tools.add(tool("search_knowledge",
+                "检索内部知识库（政策、话术、FAQ），返回标题/分类/摘要。回答政策类问题前先查，回答时注明来源。",
+                knowledgeSchema));
+
+        ObjectNode createTicketSchema = objectSchema();
+        ObjectNode createTicketProps = createTicketSchema.putObject("properties");
+        createTicketProps.set("customerId", property("integer", "客户 id"));
+        createTicketProps.set("type", property("string", "工单类型：咨询/物流/售后/投诉"));
+        createTicketProps.set("priority", property("integer", "优先级 1低 2中 3高，默认 1"));
+        createTicketProps.set("content", property("string", "工单内容"));
+        createTicketProps.set("orderId", property("integer", "可选，关联订单 id"));
+        createTicketSchema.putArray("required").add("customerId").add("type").add("content");
+        tools.add(tool("create_ticket",
+                "创建客服工单。只有用户明确要求建单/跟进时才调用，不要在普通咨询里自动建单。",
+                createTicketSchema));
+
+        ObjectNode updateTicketSchema = objectSchema();
+        ObjectNode updateTicketProps = updateTicketSchema.putObject("properties");
+        updateTicketProps.set("ticketId", property("integer", "工单 id"));
+        updateTicketProps.set("status", property("string", "目标状态：PROCESSING/RESOLVED/CLOSED/OPEN"));
+        updateTicketProps.set("note", property("string", "可选，操作备注"));
+        updateTicketSchema.putArray("required").add("ticketId").add("status");
+        tools.add(tool("update_ticket_status",
+                "修改工单状态，后端会校验状态机（OPEN->PROCESSING->RESOLVED->CLOSED 等）。"
+                        + "只有用户明确要求处理/关闭工单时才调用。",
+                updateTicketSchema));
+
         return result;
     }
 
@@ -187,6 +219,12 @@ public final class McpServer {
                         + args.path("days").asInt(7));
                 case "top_products" -> backend.get("/internal/agent/sales/top-products?days="
                         + args.path("days").asInt(7) + "&limit=" + args.path("limit").asInt(8));
+                case "search_knowledge" -> backend.get("/internal/agent/knowledge/search?keyword="
+                        + encode(args.path("query").asText(""))
+                        + "&limit=" + args.path("limit").asInt(5));
+                case "create_ticket" -> backend.post("/internal/agent/tickets", createTicketBody(args));
+                case "update_ticket_status" -> backend.post("/internal/agent/tickets/"
+                        + args.path("ticketId").asLong(0) + "/status", updateTicketBody(args));
                 default -> throw new RpcError(-32602, "unknown tool: " + name);
             };
             return toolResult(text, false);
@@ -246,6 +284,27 @@ public final class McpServer {
         return property;
     }
 
+    private static String createTicketBody(JsonNode args) throws Exception {
+        ObjectNode body = MAPPER.createObjectNode();
+        body.put("customerId", args.path("customerId").asLong(0));
+        body.put("type", args.path("type").asText(""));
+        body.put("priority", args.path("priority").asInt(1));
+        body.put("content", args.path("content").asText(""));
+        if (!args.path("orderId").isMissingNode() && !args.path("orderId").isNull()) {
+            body.put("orderId", args.path("orderId").asLong());
+        }
+        return MAPPER.writeValueAsString(body);
+    }
+
+    private static String updateTicketBody(JsonNode args) throws Exception {
+        ObjectNode body = MAPPER.createObjectNode();
+        body.put("status", args.path("status").asText(""));
+        if (!args.path("note").isMissingNode()) {
+            body.put("note", args.path("note").asText(""));
+        }
+        return MAPPER.writeValueAsString(body);
+    }
+
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
@@ -277,6 +336,28 @@ public final class McpServer {
                     .timeout(Duration.ofSeconds(15))
                     .header("Accept", "application/json")
                     .GET();
+            if (token != null && !token.isBlank()) {
+                builder.header("X-Agent-Token", token);
+            }
+            HttpResponse<String> response = HTTP.send(builder.build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() != 200) {
+                throw new IllegalStateException("后端返回 HTTP " + response.statusCode() + ": " + response.body());
+            }
+            JsonNode root = MAPPER.readTree(response.body());
+            if (root.path("code").asInt(-1) != 200) {
+                throw new IllegalStateException("后端业务失败: " + root.path("message").asText());
+            }
+            return MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root.path("data"));
+        }
+
+        String post(String path, String jsonBody) throws Exception {
+            HttpRequest.Builder builder = HttpRequest.newBuilder()
+                    .uri(URI.create(baseUrl + path))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Accept", "application/json")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
             if (token != null && !token.isBlank()) {
                 builder.header("X-Agent-Token", token);
             }

@@ -95,5 +95,8 @@ python3 perf/bench/bench_cache.py --requests 3000 --concurrency 8   --markdown-o
 - DSH 子进程：stdio JSON-RPC、超时/回收、worker 池、容器沙箱
 - MCP 工具：客户画像/订单/工单/销售分析，服务令牌身份
 - 两级缓存：Caffeine + Redis，TTL 抖动/空值缓存/SETNX 单飞
+- 客服工单闭环：创建/队列/详情/指派/状态流转/关闭，状态机校验 + 操作审计 + 缓存失效
+- 知识库检索（关键词版），客服 agent 可先查政策再回答并注明来源
+- agent 写工具：创建工单、改工单状态（人工明确要求时调用，审计 operator=0）
 - SSE 步骤级过程推送、数字员工预设、结构化结论卡片与动作记录
 - 成本闸门：日 token 预算 + 提交频率

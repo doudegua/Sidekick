@@ -133,6 +133,15 @@ public class ValidationController {
         return ResponseEntity.status(429).body(RestBean.failure(429, e.getMessage()));
     }
 
+    /**
+     * 业务校验失败（工单状态机非法、客户不存在等）返回 400，
+     * 不要落进兜底的 500，前端要能直接展示"操作不允许"。
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<RestBean<Void>> handleIllegalArgument(IllegalArgumentException e) {
+        return ResponseEntity.badRequest().body(RestBean.failure(400, e.getMessage()));
+    }
+
     @ExceptionHandler(Exception.class)
     public RestBean<Void> handleUnexpected(Exception e) {
         log.error("未预期的异常", e);

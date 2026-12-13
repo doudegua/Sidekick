@@ -187,3 +187,21 @@ CREATE TABLE IF NOT EXISTS db_agent_action (
     KEY idx_task (task_id),
     KEY idx_user_created (user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='agent 建议动作记录';
+
+
+-- ---------------------------------------------------------------------------
+-- 工单操作审计。状态流转、指派、创建都写一条，
+-- 客服工作台展示时间线，也用来算处理时长和操作留痕。
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS db_ticket_action (
+    id           BIGINT       NOT NULL AUTO_INCREMENT,
+    ticket_id    BIGINT       NOT NULL COMMENT '工单 db_service_ticket.id',
+    operator_id  INT          NOT NULL COMMENT '操作人 db_account.id；0 表示 agent',
+    action       VARCHAR(32)  NOT NULL COMMENT 'CREATE/ASSIGN/TRANSITION',
+    from_status  VARCHAR(16)           DEFAULT NULL,
+    to_status    VARCHAR(16)           DEFAULT NULL,
+    note         VARCHAR(512)          DEFAULT NULL,
+    created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_ticket_created (ticket_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工单操作审计';

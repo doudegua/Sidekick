@@ -45,6 +45,10 @@ const router = createRouter({
                     name: 'task',
                     component: () => import('@/views/task/TaskConsole.vue'),
                 }, {
+                    path: 'service',
+                    name: 'service',
+                    component: () => import('@/views/service/ServiceDesk.vue'),
+                }, {
                     path: 'sales',
                     name: 'sales',
                     component: () => import('@/views/sales/SalesBoard.vue'),

@@ -2,13 +2,20 @@ package net.doudegua.controller;
 
 import jakarta.annotation.Resource;
 import net.doudegua.entity.RestBean;
+import net.doudegua.entity.dto.ServiceTicket;
+import net.doudegua.entity.vo.request.CreateTicketVo;
+import net.doudegua.entity.vo.request.UpdateTicketStatusVo;
 import net.doudegua.entity.vo.response.CustomerProfileVo;
 import net.doudegua.entity.vo.response.OrderBriefVo;
 import net.doudegua.entity.vo.response.TicketBriefVo;
 import net.doudegua.service.AgentInternalQueryService;
 import net.doudegua.service.CustomerQueryService;
+import net.doudegua.service.KnowledgeService;
 import net.doudegua.service.SalesQueryService;
+import net.doudegua.service.TicketService;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -38,6 +45,12 @@ public class AgentInternalController {
 
     @Resource
     SalesQueryService salesQueryService;
+
+    @Resource
+    TicketService ticketService;
+
+    @Resource
+    KnowledgeService knowledgeService;
 
     @GetMapping("/users")
     public RestBean<List<Map<String, Object>>> users(@RequestParam("keyword") String keyword,
@@ -93,6 +106,27 @@ public class AgentInternalController {
             @RequestParam(value = "days", defaultValue = "7") int days,
             @RequestParam(value = "limit", defaultValue = "8") int limit) {
         return RestBean.success(salesQueryService.topProducts(days, limit));
+    }
+
+    /** agent 建单：operator 固定 0，审计里能看出是 agent 做的 */
+    @PostMapping("/tickets")
+    public RestBean<ServiceTicket> createTicket(@RequestBody CreateTicketVo vo) {
+        return RestBean.success(ticketService.create(0, vo));
+    }
+
+    /** agent 改工单状态：同样走状态机校验，非法流转会 400 */
+    @PostMapping("/tickets/{id}/status")
+    public RestBean<ServiceTicket> updateTicketStatus(@PathVariable("id") long id,
+                                                      @RequestBody UpdateTicketStatusVo vo) {
+        return RestBean.success(ticketService.transition(id, 0, vo.getStatus(), vo.getNote()));
+    }
+
+    /** 知识库检索：客服回答政策类问题前先查 */
+    @GetMapping("/knowledge/search")
+    public RestBean<List<Map<String, Object>>> knowledge(
+            @RequestParam("keyword") String keyword,
+            @RequestParam(value = "limit", defaultValue = "5") int limit) {
+        return RestBean.success(knowledgeService.search(keyword, limit));
     }
 
     @GetMapping("/account/{uid}")
