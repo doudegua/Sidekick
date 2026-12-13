@@ -41,10 +41,36 @@ public class DshSandboxRunner {
 
     private final AgentDshProperties dshConfig;
     private final AgentSandboxProperties sandboxConfig;
+    /** 宿主机 uid:gid，容器以它运行，挂载目录才有写权限 */
+    private final String hostUser;
 
     public DshSandboxRunner(AgentDshProperties dshConfig, AgentSandboxProperties sandboxConfig) {
         this.dshConfig = dshConfig;
         this.sandboxConfig = sandboxConfig;
+        this.hostUser = resolveHostUser();
+    }
+
+    private static String resolveHostUser() {
+        try {
+            String uid = readId("-u");
+            String gid = readId("-g");
+            if (uid != null && gid != null) {
+                return uid + ":" + gid;
+            }
+        } catch (Exception ignored) {
+            // 探测失败就不加 --user，退回镜像默认用户
+        }
+        return null;
+    }
+
+    private static String readId(String flag) throws IOException, InterruptedException {
+        Process process = new ProcessBuilder("id", flag).redirectErrorStream(true).start();
+        String line = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+        if (!process.waitFor(5, TimeUnit.SECONDS) || line.isEmpty()) {
+            process.destroyForcibly();
+            return null;
+        }
+        return line;
     }
 
     public AgentRunResult run(String sessionId, String prompt, Consumer<AgentEvent> observer) {
@@ -105,9 +131,20 @@ public class DshSandboxRunner {
         command.add(sandboxConfig.getCpus());
         command.add("--pids-limit");
         command.add(String.valueOf(sandboxConfig.getPidsLimit()));
-        // 注意：不要给 /tmp 挂 tmpfs。Docker 的 --tmpfs 默认 noexec，
-        // 而 DSH 的加载器会在 /tmp 落原生模块再 dlopen，会直接报找不到可用 binding。
-        // 容器根文件系统本来就是一次性的，/tmp 可写即可。
+        // 安全加固：非 root、只读根文件系统、去掉所有 capabilities、禁止提权
+        if (hostUser != null) {
+            command.add("--user");
+            command.add(hostUser);
+        }
+        command.add("--read-only");
+        command.add("--cap-drop");
+        command.add("ALL");
+        command.add("--security-opt");
+        command.add("no-new-privileges");
+        // /tmp 必须显式 exec：Docker tmpfs 默认 noexec，而 DSH 加载器会把原生模块
+        // 落到 /tmp 再 dlopen。这里给 exec 并限制大小，兼顾可用与安全。
+        command.add("--tmpfs");
+        command.add("/tmp:rw,exec,nosuid,nodev,size=128m");
         // 只挂两个可写目录；backend/frontend/.git 根本不挂进容器
         command.add("-v");
         command.add(workspace + ":" + CONTAINER_WORKSPACE);
@@ -125,6 +162,8 @@ public class DshSandboxRunner {
         command.add("AGENT_BACKEND_URL=" + sandboxConfig.getBackendUrl());
         command.add("-e");
         command.add("AGENT_SERVICE_TOKEN=" + dshConfig.getServiceToken());
+        command.add("-e");
+        command.add("HOME=/app/home");
 
         if (dshConfig.getApiKey() != null && !dshConfig.getApiKey().isBlank()) {
             command.add("-e");

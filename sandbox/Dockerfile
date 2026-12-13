@@ -20,7 +20,10 @@ COPY agent/cordis.patch.yml ./cordis.patch.yml
 COPY agent/prompts ./prompts
 COPY mcp-server/target/mcp-server.jar ./mcp/mcp-server.jar
 COPY sandbox/run-mcp.sh ./run-mcp.sh
-RUN chmod +x ./run-mcp.sh && mkdir -p /app/home /app/workspace
+RUN chmod +x ./run-mcp.sh \
+    && mkdir -p /app/home /app/workspace \
+    # 仓库里很多文件是 600（写工具默认权限），容器以非 root 运行时需要可读
+    && chmod -R a+rX /app
 
 ENV DSH_HOME=/app/home
 WORKDIR /app/workspace
