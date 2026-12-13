@@ -11,7 +11,8 @@
     <description>把后端查询能力包装成 MCP 工具的独立进程（stdio JSON-RPC）</description>
 
     <properties>
-        <maven.compiler.release>21</maven.compiler.release>
+        <!-- 容器里只装 JRE 17，MCP server 用 17 字节码即可 -->
+        <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <jackson.version>2.19.4</jackson.version>
     </properties>
@@ -32,7 +33,7 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
                 <configuration>
-                    <release>21</release>
+                    <release>17</release>
                 </configuration>
             </plugin>
             <plugin>

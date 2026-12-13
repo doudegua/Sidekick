@@ -138,6 +138,11 @@ public final class DshProcess implements AutoCloseable {
         return new DshProcess(pb.start());
     }
 
+    /** 用任意 ProcessBuilder 启动（沙箱模式由 docker run 提供进程）。 */
+    public static DshProcess start(ProcessBuilder processBuilder) throws IOException {
+        return new DshProcess(processBuilder.start());
+    }
+
     /**
      * 从 .env 文件里取 DEEPSEEK_API_KEY。
      * <p>

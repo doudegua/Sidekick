@@ -126,6 +126,19 @@ agent:
     model: deepseek-flash
     startup-timeout: 30s
     task-timeout: 120s
+  # DSH 容器沙箱：一任务一容器，隔离强、启动慢；默认关，演示/不可信输入时打开。
+  # 打开后执行路径为：容器沙箱 > worker 池 > 一任务一进程。
+  sandbox:
+    enabled: ${AGENT_SANDBOX_ENABLED:false}
+    image: ${AGENT_SANDBOX_IMAGE:agentic-dsh:0.1}
+    docker-bin: ${AGENT_SANDBOX_DOCKER:docker}
+    # 只把这两个目录挂进容器（可写），仓库其余目录不可见
+    workspace: ${AGENT_SANDBOX_WORKSPACE:${agent.dsh.root}/workspace}
+    home: ${AGENT_SANDBOX_HOME:${agent.dsh.root}/home}
+    backend-url: ${AGENT_SANDBOX_BACKEND_URL:http://host.docker.internal:8080}
+    memory: ${AGENT_SANDBOX_MEMORY:1g}
+    cpus: ${AGENT_SANDBOX_CPUS:2}
+    pids-limit: 256
   # worker 池：长期存活的 DSH 进程 + 进程内多会话。
   # enabled=false 时回到一任务一进程（DshAgentRunner）。
   pool:

@@ -1,0 +1,14 @@
+# 沙箱镜像只需要 agent 运行时和 mcp-server 的产物，
+# 后端/前端/依赖目录不进构建上下文。
+.git
+.idea
+run
+backend
+frontend
+agent/node_modules
+agent/home
+agent/workspace
+perf/mock/mock-data.sql
+**/node_modules
+**/target
+!mcp-server/target/mcp-server.jar

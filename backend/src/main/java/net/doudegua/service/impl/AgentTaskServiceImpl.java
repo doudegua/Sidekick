@@ -6,12 +6,15 @@ import lombok.extern.slf4j.Slf4j;
 import net.doudegua.agent.AgentBudgetService;
 import net.doudegua.agent.AgentEvent;
 import net.doudegua.agent.AgentEventPublisher;
+import net.doudegua.agent.AgentEventPublisher;
 import net.doudegua.agent.AgentPoolProperties;
 import net.doudegua.agent.AgentMqConst;
 import net.doudegua.agent.AgentPreset;
+import net.doudegua.agent.AgentSandboxProperties;
 import net.doudegua.agent.AgentRunResult;
 import net.doudegua.agent.AgentTaskMessage;
 import net.doudegua.agent.DshAgentRunner;
+import net.doudegua.agent.DshSandboxRunner;
 import net.doudegua.agent.DshWorkerPool;
 import net.doudegua.entity.dto.AgentTask;
 import net.doudegua.entity.dto.AgentTaskStatus;
@@ -28,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * 任务编排：提交 -> MQ -> 消费者抢占 -> 跑 DSH -> 写终态。
@@ -58,6 +62,12 @@ public class AgentTaskServiceImpl implements AgentTaskService {
 
     @Resource
     AgentPoolProperties agentPoolProperties;
+
+    @Resource
+    AgentSandboxProperties agentSandboxProperties;
+
+    @Resource
+    DshSandboxRunner dshSandboxRunner;
 
     @Resource
     RabbitTemplate rabbitTemplate;
@@ -124,12 +134,17 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         agentEventPublisher.publish(taskId, AgentEvent.of("task/start", Map.of(
                 "taskId", taskId, "sessionId", task.getSessionId(), "preset", task.getPreset())));
         try {
-            // 默认走 worker 池（多会话共享进程），可以按配置切回一任务一进程做对照/回滚
-            AgentRunResult result = agentPoolProperties.isEnabled()
-                    ? dshWorkerPool.run(task.getSessionId(), effectivePrompt,
-                            event -> agentEventPublisher.publish(taskId, event))
-                    : dshAgentRunner.run(task.getSessionId(), effectivePrompt,
-                            event -> agentEventPublisher.publish(taskId, event));
+            // 执行路径：容器沙箱 > worker 池 > 一任务一进程。
+            // 沙箱隔离强但每任务起容器；池化省资源；单进程适合对照和排障。
+            Consumer<AgentEvent> forward = event -> agentEventPublisher.publish(taskId, event);
+            AgentRunResult result;
+            if (agentSandboxProperties.isEnabled()) {
+                result = dshSandboxRunner.run(task.getSessionId(), effectivePrompt, forward);
+            } else if (agentPoolProperties.isEnabled()) {
+                result = dshWorkerPool.run(task.getSessionId(), effectivePrompt, forward);
+            } else {
+                result = dshAgentRunner.run(task.getSessionId(), effectivePrompt, forward);
+            }
             log.info("agent 任务结束: id={} status={} 耗时={}ms", taskId, result.status(),
                     System.currentTimeMillis() - start);
             writeTerminal(taskId, toTaskStatus(result.status()), result.text(),
