@@ -1,0 +1,118 @@
+name: agentic-web
+
+# 一键部署：MySQL + Redis + RabbitMQ + 后端（内含 DSH worker 池）+ 前端 nginx。
+# 只把前端和 MySQL 映射到本机端口，其它服务走 compose 内部网络。
+# 端口刻意避开本机已占用的 8080/3306/6379/5672/9000/15672。
+
+services:
+  mysql:
+    image: mysql:8.0
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-agentic}
+      MYSQL_DATABASE: agentic_web
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./backend/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+      - ./docker/mysql-init/002-dev-accounts.sql:/docker-entrypoint-initdb.d/002-dev-accounts.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: agentic_web
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-agentic}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      JWT_KEY: ${JWT_KEY:-dev-jwt-key-change-me}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      AGENT_DSH_ROOT: /opt/agent
+      AGENT_DSH_NODE_BIN: /usr/local/bin/node
+      AGENT_DSH_ENTRY: /opt/agent/node_modules/@deepseek-ai/dsh/lib/bin.js
+      AGENT_DSH_HOME: /opt/agent/home
+      AGENT_DSH_WORKSPACE: /opt/agent/workspace
+      AGENT_DSH_PATCH: /opt/agent/cordis.patch.yml
+      AGENT_DSH_PROMPT_FILE: /opt/agent/prompts/system.md
+      AGENT_MCP_CMD: /opt/mcp/run.sh
+      AGENT_BACKEND_URL: http://127.0.0.1:8080
+      AGENT_SERVICE_TOKEN: ${AGENT_SERVICE_TOKEN:-local-dev-agent-token}
+      AGENT_POOL_WORKERS: ${AGENT_POOL_WORKERS:-2}
+      AGENT_POOL_SESSIONS_PER_WORKER: ${AGENT_POOL_SESSIONS_PER_WORKER:-4}
+      TZ: Asia/Shanghai
+    volumes:
+      - agent-home:/opt/agent/home
+      - agent-workspace:/opt/agent/workspace
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      # 镜像里有 node；不额外装 curl
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:8080/actuator/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8090:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:
+  agent-home:
+  agent-workspace:

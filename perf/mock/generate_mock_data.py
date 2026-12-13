@@ -99,6 +99,10 @@ def main():
     parser.add_argument("--recreate", action="store_true",
                         help="先 DROP 这五张 mock 表再按 schema 重建（改表结构时用）")
     parser.add_argument("--database", default="agentic_web")
+    parser.add_argument("--host", default=None, help="MySQL host（默认走本机 socket）")
+    parser.add_argument("--port", type=int, default=None, help="MySQL 端口")
+    parser.add_argument("--user", default="root", help="MySQL 用户")
+    parser.add_argument("--password", default=None, help="MySQL 密码")
     args = parser.parse_args()
 
     rng = random.Random(args.seed)
@@ -191,6 +195,18 @@ def main():
     size_mb = os.path.getsize(args.out) / 1024 / 1024
     print(f"SQL 已生成: {args.out} ({size_mb:.1f} MB)")
 
+    def mysql_cmd(*extra):
+        command = ["mysql"]
+        if args.host:
+            command.append(f"-h{args.host}")
+        if args.port:
+            command.append(f"-P{args.port}")
+        command.append(f"-u{args.user}")
+        if args.password:
+            command.append(f"-p{args.password}")
+        command.extend(extra)
+        return command
+
     if args.execute:
         ddl = next((path for path in DDL_CANDIDATES if os.path.isfile(path)), None)
         if ddl is None:
@@ -198,21 +214,21 @@ def main():
         if args.recreate:
             print("重建 mock 表 ...")
             subprocess.run(
-                ["mysql", "-uroot", "-e",
-                 f"DROP TABLE IF EXISTS {args.database}.db_customer_order, {args.database}.db_service_ticket, "
-                 f"{args.database}.db_knowledge_article, {args.database}.db_customer;"],
+                mysql_cmd("-e",
+                          f"DROP TABLE IF EXISTS {args.database}.db_customer_order, {args.database}.db_service_ticket, "
+                          f"{args.database}.db_knowledge_article, {args.database}.db_customer;"),
                 check=True)
         print(f"执行 schema.sql: {ddl}")
-        subprocess.run(["mysql", "-uroot", args.database], stdin=open(ddl, "rb"), check=True)
+        subprocess.run(mysql_cmd(args.database), stdin=open(ddl, "rb"), check=True)
         print(f"导入数据到 {args.database} ...")
-        subprocess.run(["mysql", "-uroot", args.database], stdin=open(args.out, "rb"), check=True)
+        subprocess.run(mysql_cmd(args.database), stdin=open(args.out, "rb"), check=True)
         print("导入完成")
         subprocess.run(
-            ["mysql", "-uroot", "-e",
-             f"SELECT 'customer' t, COUNT(*) c FROM {args.database}.db_customer "
-             f"UNION ALL SELECT 'order', COUNT(*) FROM {args.database}.db_customer_order "
-             f"UNION ALL SELECT 'ticket', COUNT(*) FROM {args.database}.db_service_ticket "
-             f"UNION ALL SELECT 'article', COUNT(*) FROM {args.database}.db_knowledge_article;"],
+            mysql_cmd("-e",
+                      f"SELECT 'customer' t, COUNT(*) c FROM {args.database}.db_customer "
+                      f"UNION ALL SELECT 'order', COUNT(*) FROM {args.database}.db_customer_order "
+                      f"UNION ALL SELECT 'ticket', COUNT(*) FROM {args.database}.db_service_ticket "
+                      f"UNION ALL SELECT 'article', COUNT(*) FROM {args.database}.db_knowledge_article;"),
             check=True)
 
 

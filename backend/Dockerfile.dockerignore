@@ -1,0 +1,10 @@
+# 后端镜像构建上下文：后端 jar、agent 运行时、MCP jar
+.git
+.idea
+run
+backend/node_modules
+frontend
+sandbox
+perf
+docker
+**/node_modules
