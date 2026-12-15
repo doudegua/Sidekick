@@ -7,7 +7,7 @@
 </script>
 
 <template>
-  <div class="brand" title="校园一站 · 一站式校园生活服务平台">
+  <div class="brand" title="数伴 · 智能客服与经营问数平台">
     <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
       <rect x="2.5" y="2.5" width="27" height="27" rx="9"
             stroke="currentColor" stroke-width="2"/>
@@ -16,7 +16,7 @@
       <path d="M13 22v-5h6v5"
             stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
     </svg>
-    <span class="brand-name">校园一站</span>
+    <span class="brand-name">数伴</span>
   </div>
 </template>
 

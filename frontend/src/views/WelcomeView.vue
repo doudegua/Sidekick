@@ -21,15 +21,13 @@
       <el-image style="width: 100%;height: 100%" fit="cover" src="/login-bg.jpg"/>
     </div>
     <div class="welcome-title">
-      <div style="font-size: 30px;font-weight: bold">欢迎来到校园一站</div>
-      <div style="margin-top: 6px;font-size: 14px;opacity: .8">一站式校园生活服务平台</div>
+      <div style="font-size: 30px;font-weight: bold">欢迎来到数伴</div>
+      <div style="margin-top: 6px;font-size: 14px;opacity: .8">智能客服与经营问数平台</div>
       <!--
-        三字一组的排版保留（原来这里是某高校的校训）。
-        换成了通用的校园社区说明，因为原校训会让人以为这个论坛属于那所学校 ——
-        它只是个人学习项目，挂一个具体学校的校训属于"借名"，也不准确。
+        三字一组的排版保留，文案从校园社区换成这个平台的业务场景。
       -->
-      <div style="margin-top: 8px">记录校园&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;分享日常&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;交流想法&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;结识同伴</div>
-      <div style="margin-top: 5px">认真发帖&nbsp;&nbsp;友善回帖</div>
+      <div style="margin-top: 8px">客户洞察&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;经营问数&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;工单协同&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;知识检索</div>
+      <div style="margin-top: 5px">让数据回答经营问题</div>
     </div>
     <div class="right-card">
       <router-view v-slot="{ Component }">
